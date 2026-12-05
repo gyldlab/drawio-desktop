@@ -73,7 +73,7 @@ jobs:
       shell: powershell
       run: |
         git config --global url."https://github.com/".insteadOf "git@github.com:"
-        npm ci
+        npm ci --engine-strict
     - name: Set up signing dependencies (Azure Trusted Signing)
       shell: powershell
       run: |

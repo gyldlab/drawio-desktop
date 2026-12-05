@@ -123,7 +123,7 @@ jobs:
           # Without this, entries carried over from a previous node_modules lack these fields,
           # which breaks offline/sandboxed builds like Flatpak (see #2301).
           rm -rf node_modules package-lock.json
-          npm install
+          npm install --engine-strict
 
       - name: Generate release notes
         run: |

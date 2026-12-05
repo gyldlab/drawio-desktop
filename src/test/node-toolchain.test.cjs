@@ -20,7 +20,13 @@ test('build workflows share the version selector and check it before installing'
         const workflow = fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8');
         const selector = workflow.match(/^[ \t]*node-version-file:[ \t]*'\.nvmrc'[ \t]*$/m);
         const preflight = workflow.match(/^[ \t]*run:[ \t]*npm run check:node[ \t]*$/m);
-        const install = workflow.match(/^[ \t]*npm (?:ci|install)(?:[ \t]|\r?$)/m);
+        const installs = [...workflow.matchAll(/^[ \t]*npm (ci|install)(?=[ \t]|\r?$)[^\r\n]*/gm)];
+        assert.equal(installs.length, 1, name + ': expected one dependency installation command');
+        const install = installs[0];
+        const verb = name === 'prepare-release.yml' ? 'install' : 'ci';
+        assert.equal(install[1], verb, name + ': preserve lockfile install mode');
+        assert.ok(install[0].trim().split(/\s+/).includes('--engine-strict'),
+            name + ': enforce dependency engine ranges');
         assert.ok(selector, name + ': missing shared Node selector');
         assert.doesNotMatch(workflow, /^[ \t]*node-version:/m, name + ': independent Node selector');
         assert.ok(preflight && install && selector.index < preflight.index &&

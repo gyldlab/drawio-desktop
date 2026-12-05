@@ -53,7 +53,7 @@ jobs:
           sed -ie 's/"asar": true,/"asar": true,\n"productName": "drawio",/' electron-builder-linux-mac.json
       - name: Build
         run: |
-          npm ci
+          npm ci --engine-strict
           # disableUpdate stops the app replacing itself with the official
           # (unmodified) release via auto-update
           npm run sync -- disableUpdate
