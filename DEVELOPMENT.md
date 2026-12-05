@@ -1,5 +1,7 @@
 ## Setup
 
+Use Node.js 24, as selected by `.nvmrc` and the official build workflows. Run `npm run check:node` before installing dependencies. Use `npm ci --engine-strict` for an unchanged lockfile; record the exact Node and npm versions for repeatable builds.
+
 Installers repo is: https://github.com/mediaslav/drawiodesktop
 
 	build/ - resources for installer, don't change file names names there

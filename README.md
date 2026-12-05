@@ -64,8 +64,10 @@ Developing
 
 `git clone --recursive https://github.com/jgraph/drawio-desktop.git`
 
+Use Node.js 24 for development (the same major version as the build workflows and `.nvmrc`). The minimum required by the locked dependencies is Node 24.0.0.
+
 To run this:
-1. `npm install` (in the root directory of this repo)
+1. `npm run check:node`, then `npm ci --engine-strict` (in the root directory of this repo)
 2. [internal use only] export DRAWIO_ENV=dev if you want to develop/debug in dev mode.
 3. `npm start` _in the root directory of this repo_ runs the app. For debugging, use `npm start --enable-logging`.
 

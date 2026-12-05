@@ -38,8 +38,10 @@ cd drawio-desktop
 If you already cloned without `--recursive`, run
 `git submodule update --init`.
 
-You need [Node.js](https://nodejs.org/) 22.12 or later (the official
-builds use Node 24) and npm.
+Use [Node.js](https://nodejs.org/) 24 and npm, matching `.nvmrc`
+and the official build workflows. The locked dependencies require at least
+Node 24.0.0. Run `npm run check:node` before installation, and record the
+exact Node and npm versions for reproducible builds.
 
 ## 2. Make your change
 
@@ -71,7 +73,7 @@ own line.)
 You don't need to build an installer to try a change:
 
 ```
-npm install
+npm ci --engine-strict
 npm start
 ```
 
@@ -93,7 +95,7 @@ normal installed app.
 First, on any platform, sync the version and disable auto-update:
 
 ```
-npm install
+npm ci --engine-strict
 npm run sync -- disableUpdate
 ```
 

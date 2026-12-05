@@ -6,12 +6,13 @@
   "type": "module",
   "main": "src/main/electron.js",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "start": "electron .",
     "sync": "node ./sync.cjs",
-    "test": "node --test src/test/cli-args.test.js src/test/msi-project-created.test.js src/test/window-bounds.test.js src/test/update-channel.test.js src/test/export-files.test.js src/test/system-path.test.js src/test/file-watcher.test.js src/test/backup-file.test.js src/test/config-paths.test.js",
+    "check:node": "node build/check-node.cjs",
+    "test": "node --test src/test/cli-args.test.js src/test/msi-project-created.test.js src/test/window-bounds.test.js src/test/update-channel.test.js src/test/export-files.test.js src/test/system-path.test.js src/test/file-watcher.test.js src/test/backup-file.test.js src/test/config-paths.test.js src/test/node-toolchain.test.cjs",
     "release-win": "electron-builder --config electron-builder-win.json --publish always",
     "release-win-arm64": "electron-builder --config electron-builder-win-arm64.json --publish always",
     "release-appx": "electron-builder --config electron-builder-appx.json --publish never",
