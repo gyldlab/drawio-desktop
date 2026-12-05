@@ -26,9 +26,6 @@ on:
         type: boolean
         default: false
 
-env:
-  NODE_VERSION: '24'
-
 jobs:
   prepare-release:
     runs-on: ubuntu-latest
@@ -56,9 +53,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: '.nvmrc'
           check-latest: true
           
+      - name: Check Node toolchain contract
+        run: npm run check:node
       - name: Log versions
         run: |
           echo "Node version: $(node --version)"

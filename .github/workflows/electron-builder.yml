@@ -75,7 +75,9 @@ jobs:
     - name: Installing Node
       uses: actions/setup-node@v6
       with:
-        node-version: 24
+        node-version-file: '.nvmrc'
+    - name: Check Node toolchain contract
+      run: npm run check:node
     - name: Import signing certificate
       if: ${{ matrix.os == 'macos-latest' }}
       env:

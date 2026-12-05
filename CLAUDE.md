@@ -79,7 +79,7 @@ drawio-desktop/
 
 ## Tech Stack
 
-- **Runtime:** Node.js 22.12+ (`engines` in `package.json`; CI builds on Node 24)
+- **Development toolchain:** Node.js 24 (minimum 24.0.0; CI selects `.nvmrc`); run `npm run check:node` before installing
 - **Framework:** Electron (version pinned in `package.json`)
 - **Language:** JavaScript (ES6 modules)
 - **Build Tool:** electron-builder
@@ -232,7 +232,7 @@ ipcMain.on('request', (e, data) => { ... });
 2. **Run `npm run sync` before building** - Updates version from submodule
 3. **Version source of truth** - `drawio/VERSION` for public builds; `drawio-dev/VERSION` is copied over `drawio/VERSION` at CI time so the internal release number wins for packaged builds
 4. **Closed to contributions** - PRs not accepted; maintained by JGraph (forks for personal use are fine, see `doc/BUILDING_FOR_PERSONAL_USE.md`)
-5. **Node 22.12+ required** - see `engines` in `package.json`
+5. **Node 24.0.0+ required; use Node 24 for repeatable builds** - see `engines` and `.nvmrc`
 6. **Windows x64/arm64 and macOS 13+ only** - Electron 44 dropped ia32 binaries and macOS 12, so the 32-bit Windows build was removed (09/2026)
 
 ## Development Tips

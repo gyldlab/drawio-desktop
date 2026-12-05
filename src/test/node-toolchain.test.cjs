@@ -1,6 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 const {readContract, checkNodeContract} = require('../../build/check-node.cjs');
 
 const contract = {engine: '>=24.0.0', lockEngine: '>=24.0.0', selector: '24'};
@@ -8,6 +9,23 @@ const contract = {engine: '>=24.0.0', lockEngine: '>=24.0.0', selector: '24'};
 test('checked-in Node declarations agree with the build baseline', () =>
 {
     assert.deepEqual(readContract(path.resolve(__dirname, '../..')), contract);
+});
+
+test('build workflows share the version selector and check it before installing', () =>
+{
+    const root = path.resolve(__dirname, '../..');
+    for (const name of ['electron-builder-win.yml', 'electron-builder.yml',
+        'personal-build.yml', 'prepare-release.yml'])
+    {
+        const workflow = fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8');
+        const selector = workflow.match(/^[ \t]*node-version-file:[ \t]*'\.nvmrc'[ \t]*$/m);
+        const preflight = workflow.match(/^[ \t]*run:[ \t]*npm run check:node[ \t]*$/m);
+        const install = workflow.match(/^[ \t]*npm (?:ci|install)(?:[ \t]|\r?$)/m);
+        assert.ok(selector, name + ': missing shared Node selector');
+        assert.doesNotMatch(workflow, /^[ \t]*node-version:/m, name + ': independent Node selector');
+        assert.ok(preflight && install && selector.index < preflight.index &&
+            preflight.index < install.index, name + ': preflight must precede installation');
+    }
 });
 
 test('older Node releases fail the prerequisite', () =>
