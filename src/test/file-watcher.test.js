@@ -4,6 +4,10 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import FileWatcher from '../main/file-watcher.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 
 // Mimics the listener semantics of fs.watchFile / fs.unwatchFile: several
 // listeners may be registered for one path and each is called on a change
@@ -74,6 +78,31 @@ describe('FileWatcher.watch', () =>
 		assert.equal(fs.listenerCount('/tmp/a.drawio'), 1);
 		assert.deepEqual(seen, [[{mtimeMs: 2}, {mtimeMs: 1}]]);
 		assert.deepEqual(watcher.watchedPaths(winA), ['/tmp/a.drawio']);
+	});
+
+	test('a failed registration can be retried', () =>
+	{
+		const fake = fakeFs();
+		const original = fake.watchFile;
+		let fail = true;
+		fake.watchFile = function(filePath, listener)
+		{
+			if (fail)
+			{
+				fail = false;
+				throw new Error('temporary watch registration failure');
+			}
+			return original.call(this, filePath, listener);
+		};
+		const watcher = new FileWatcher(fake);
+		let calls = 0;
+		assert.throws(() => watcher.watch(winA, '/tmp/a.drawio', () => calls++),
+			/temporary watch registration failure/);
+		assert.deepEqual(watcher.watchedPaths(winA), []);
+		assert.equal(watcher.watch(winA, '/tmp/a.drawio', () => calls++), true);
+		fake.change('/tmp/a.drawio', {mtimeMs: 2}, {mtimeMs: 1});
+		assert.equal(calls, 1);
+		assert.equal(watcher.unwatchAll(winA), 1);
 	});
 
 	test('a repeat watch of the same path does not register a second listener', () =>
@@ -199,4 +228,47 @@ describe('FileWatcher.unwatchAll', () =>
 		assert.equal(fs.listenerCount('/tmp/shared.drawio'), 0);
 		assert.equal(watcher.watches.size, 0);
 	});
+});
+
+
+test('delivers ordinary file edits and releases the watch on close using real fs', {timeout: 10000}, async (t) =>
+{
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drawio-watch-'));
+	const file = path.join(dir, 'diagram.drawio');
+	let nativeWatcher;
+	const watcher = new FileWatcher({
+		watchFile(filePath, listener)
+		{
+			nativeWatcher = fs.watchFile(filePath, {interval: 50}, listener);
+			return nativeWatcher;
+		},
+		unwatchFile(filePath, listener)
+		{
+			return fs.unwatchFile(filePath, listener);
+		}
+	});
+	t.after(() =>
+	{
+		try
+		{
+			watcher.unwatchAll(winA);
+		}
+		finally
+		{
+			fs.rmSync(dir, {recursive: true, force: true});
+		}
+	});
+	fs.writeFileSync(file, 'initial diagram');
+	let changes = 0;
+	assert.equal(watcher.watch(winA, file, () => changes++), true);
+	for (let i = 0; i < 40 && changes === 0; i++)
+	{
+		await delay(100);
+		fs.appendFileSync(file, '\nedit');
+	}
+	assert.ok(changes > 0, 'real filesystem edit was not delivered');
+	assert.equal(nativeWatcher.listenerCount('change'), 1);
+	assert.equal(watcher.unwatchAll(winA), 1);
+	assert.deepEqual(watcher.watchedPaths(winA), []);
+	assert.equal(nativeWatcher.listenerCount('change'), 0);
 });

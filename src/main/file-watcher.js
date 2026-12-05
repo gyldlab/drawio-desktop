@@ -18,13 +18,7 @@ export default class FileWatcher
 	// every change twice
 	watch(owner, filePath, onChange)
 	{
-		let ownerWatches = this.watches.get(owner);
-
-		if (ownerWatches == null)
-		{
-			ownerWatches = new Map();
-			this.watches.set(owner, ownerWatches);
-		}
+		const ownerWatches = this.watches.get(owner) ?? new Map();
 
 		if (ownerWatches.has(filePath))
 		{
@@ -32,8 +26,10 @@ export default class FileWatcher
 		}
 
 		const listener = (curr, prev) => onChange(curr, prev);
-		ownerWatches.set(filePath, listener);
+		// Do not record a watch until the filesystem registration succeeds.
 		this.fs.watchFile(filePath, listener);
+		ownerWatches.set(filePath, listener);
+		this.watches.set(owner, ownerWatches);
 
 		return true;
 	}
