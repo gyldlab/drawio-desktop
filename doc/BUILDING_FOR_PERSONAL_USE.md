@@ -99,7 +99,7 @@ npm ci --engine-strict
 npm run sync -- disableUpdate
 ```
 
-`sync` stamps the version from `drawio/VERSION` into `package.json`;
+`sync` synchronizes the version from `drawio/VERSION` in `package.json` and the lockfile root without resolving dependencies;
 `disableUpdate` stops the app from auto-updating itself back to the
 official (unmodified) release, which would silently undo your change.
 
@@ -217,11 +217,12 @@ fork).
 ## 6. Keeping your fork up to date
 
 Commit your own changes first, and discard the files a build rewrites —
-`npm run sync` regenerates `package.json`'s version and
+`npm run sync` synchronizes the version in `package.json` and `package-lock.json`,
+and updates
 `src/main/disableUpdate.js`, and git refuses to merge over them:
 
 ```
-git checkout -- package.json src/main/disableUpdate.js
+git checkout -- package.json package-lock.json src/main/disableUpdate.js
 git remote add upstream https://github.com/jgraph/drawio-desktop.git
 git fetch upstream
 git merge upstream/dev

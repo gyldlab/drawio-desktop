@@ -46,6 +46,33 @@ describe('parseLastWinSize', () =>
 			{width: 1200, height: 800, x: null, y: null, maximized: false, fullScreen: false});
 	});
 
+	test('recovers from non-string settings without aborting window creation', () =>
+	{
+		for (const stored of [42, true, [], {width: 1200, height: 800}])
+		{
+			assert.deepEqual(parseLastWinSize(stored),
+				{width: 1200, height: 800, x: null, y: null, maximized: false, fullScreen: false});
+		}
+	});
+
+	test('does not interpret a malformed integer prefix as saved geometry', () =>
+	{
+		assert.deepEqual(parseLastWinSize('300px,900.5,15junk,0x10,false,false'),
+			{width: 1200, height: 800, x: null, y: null, maximized: false, fullScreen: false});
+	});
+
+	test('rejects values outside the native signed integer range', () =>
+	{
+		assert.deepEqual(parseLastWinSize('2147483648,999999999999999999999,-2147483649,2147483648,false,false'),
+			{width: 1200, height: 800, x: null, y: null, maximized: false, fullScreen: false});
+	});
+
+	test('preserves ordinary signed decimal geometry and restore flags', () =>
+	{
+		assert.deepEqual(parseLastWinSize(' 1300 , 900 ,-1900,-8,true,false'),
+			{width: 1300, height: 900, x: -1900, y: -8, maximized: true, fullScreen: false});
+	});
+
 	test('has no position when the value omits it', () =>
 	{
 		const result = parseLastWinSize('1300,900');

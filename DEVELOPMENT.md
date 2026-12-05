@@ -6,7 +6,7 @@ Installers repo is: https://github.com/mediaslav/drawiodesktop
 
 	build/ - resources for installer, don't change file names names there
 	electron-builder.json - main build config
-	sync.js - fetches version from ./draw.io/VERSION for build, and installs draw.io/war/package.json "dependencies"
+	sync.cjs - synchronizes the desktop manifest and lockfile root version from ./drawio/VERSION; dependency installation remains a separate npm command
 	.travis.yml - CI config
 	appveyor.yml - CI config 
 	draw.io/ - draw.io repo as submodule
@@ -17,7 +17,7 @@ Currently CI build are activated from pushing to this repo, not from draw.io.
 
 1) You push to repo
 
-2) git hook activates CI, and CI performs build (builder will use version from ./draw.io/VERSION, ignoring version in draw.io/war/package.json)
+2) git hook activates CI, and CI performs build (builder uses the desktop version synchronized from ./drawio/VERSION)
 
 3) After successful build CI drafts new release in github and uploads installers, mac and linux from Travis and windows one from AppVeyor 
 ( you'll see new draft here: https://github.com/mediaslav/drawiodesktop/releases )
@@ -82,7 +82,7 @@ To encode file to base64 (macOS/linux): `base64 -i yourFile.p12 -o envValue.txt`
 
 ## WARNING
 
-draw.io/war/package.json "dependencies" will get into installer, so please put irrelevant ones into "devDependencies", which is ignored by builder.
+The root package.json "dependencies" will get into installer, so please put irrelevant ones into "devDependencies", which is ignored by builder.
 Currently it looks like:
 
 	"devDependencies": {

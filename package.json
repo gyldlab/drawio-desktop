@@ -12,7 +12,7 @@
     "start": "electron .",
     "sync": "node ./sync.cjs",
     "check:node": "node build/check-node.cjs",
-    "test": "node --test src/test/cli-args.test.js src/test/msi-project-created.test.js src/test/window-bounds.test.js src/test/update-channel.test.js src/test/export-files.test.js src/test/system-path.test.js src/test/file-watcher.test.js src/test/backup-file.test.js src/test/config-paths.test.js src/test/node-toolchain.test.cjs",
+    "test": "node --test src/test/cli-args.test.js src/test/msi-project-created.test.js src/test/window-bounds.test.js src/test/update-channel.test.js src/test/export-files.test.js src/test/system-path.test.js src/test/file-watcher.test.js src/test/backup-file.test.js src/test/config-paths.test.js src/test/node-toolchain.test.cjs src/test/version-sync.test.cjs",
     "release-win": "electron-builder --config electron-builder-win.json --publish always",
     "release-win-arm64": "electron-builder --config electron-builder-win-arm64.json --publish always",
     "release-appx": "electron-builder --config electron-builder-appx.json --publish never",

@@ -13,14 +13,27 @@ const TITLE_BAR_HEIGHT = 40;
 const VISIBLE_WIDTH = 100;
 const VISIBLE_HEIGHT = 20;
 
+// The saved native bounds are decimal integers, not arbitrary numeric prefixes.
+function parseSavedInteger(value)
+{
+	if (typeof value !== 'string' || !/^[+-]?\d+$/.test(value.trim()))
+	{
+		return NaN;
+	}
+
+	const number = Number(value.trim());
+	return Number.isInteger(number) && number >= -2147483648 && number <= 2147483647
+		? number : NaN;
+}
+
 // Parses the comma separated 'lastWinSize' value: width,height,x,y,maximized,fullScreen
 export function parseLastWinSize(lastWinSizeStr)
 {
-	const parts = (lastWinSizeStr || '').split(',');
-	let width = parseInt(parts[0]);
-	let height = parseInt(parts[1]);
-	const x = parseInt(parts[2]);
-	const y = parseInt(parts[3]);
+	const parts = typeof lastWinSizeStr === 'string' ? lastWinSizeStr.split(',') : [];
+	let width = parseSavedInteger(parts[0]);
+	let height = parseSavedInteger(parts[1]);
+	const x = parseSavedInteger(parts[2]);
+	const y = parseSavedInteger(parts[3]);
 
 	if (!isFinite(width))
 	{

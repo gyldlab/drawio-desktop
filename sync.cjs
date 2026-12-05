@@ -2,6 +2,7 @@ const fs = require('fs')
 const path = require('path')
 
 const appjsonpath = path.join(__dirname, 'package.json')
+const lockjsonpath = path.join(__dirname, 'package-lock.json')
 const disableUpdatePath = path.join(__dirname, 'src/main', 'disableUpdate.js')
 const versionPath = path.join(__dirname, 'drawio', 'VERSION')
 
@@ -20,10 +21,47 @@ if (!/^\d+\.\d+\.\d+$/.test(ver))
 	process.exit(1)
 }
 
-let pj = require(appjsonpath)
+// Read and validate both metadata documents before modifying either.
+const appSource = fs.readFileSync(appjsonpath, 'utf8')
+const lockSource = fs.readFileSync(lockjsonpath, 'utf8')
+const pj = JSON.parse(appSource.replace(/^\uFEFF/, ''))
+const lock = JSON.parse(lockSource.replace(/^\uFEFF/, ''))
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const lockRoot = isObject(lock) && isObject(lock.packages) ? lock.packages[''] : null
 
-pj.version = ver
+if (!isObject(pj) || typeof pj.name !== 'string' || pj.name.trim() === '' ||
+	!isObject(lockRoot) || lock.name !== pj.name || lockRoot.name !== pj.name)
+{
+	console.error('Error: package-lock.json does not describe this application')
+	process.exit(1)
+}
 
-fs.writeFileSync(appjsonpath, JSON.stringify(pj, null, 2), 'utf8')
-//Enable/disable updates
-fs.writeFileSync(disableUpdatePath, 'export function disableUpdate() { return ' + (process.argv[2] == 'disableUpdate'? 'true' : 'false') + ';}', 'utf8');
+function writeJson(file, value, original)
+{
+	const eol = original.includes('\r\n') ? '\r\n' : '\n'
+	const trailing = original.endsWith('\n') ? eol : ''
+	const bom = original.startsWith('\uFEFF') ? '\uFEFF' : ''
+	fs.writeFileSync(file, bom + JSON.stringify(value, null, 2).replace(/\n/g, eol) + trailing, 'utf8')
+}
+
+// Synchronize only version metadata; never resolve or replace dependencies here.
+// Leave the reviewed bytes alone when the editor version already matches.
+if (pj.version !== ver)
+{
+	pj.version = ver
+	writeJson(appjsonpath, pj, appSource)
+}
+
+if (lock.version !== ver || lockRoot.version !== ver)
+{
+	lock.version = ver
+	lockRoot.version = ver
+	writeJson(lockjsonpath, lock, lockSource)
+}
+
+// Preserve the existing update-mode selection and avoid an unnecessary rewrite.
+const updateSource = 'export function disableUpdate() { return ' + (process.argv[2] == 'disableUpdate'? 'true' : 'false') + ';}'
+if (!fs.existsSync(disableUpdatePath) || fs.readFileSync(disableUpdatePath, 'utf8') !== updateSource)
+{
+	fs.writeFileSync(disableUpdatePath, updateSource, 'utf8')
+}

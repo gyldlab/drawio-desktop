@@ -122,7 +122,7 @@ Before triggering the workflow:
 | ☐ | `jgraph/drawio` dev branch carries `VERSION` X.Y.Z |
 | ☐ | drawio submodule moved to the tip of that branch in its own commit on dev, "Updates to draw.io X.Y.Z" |
 
-The version is not a free choice. The CI build workflows copy `VERSION` from drawio-dev's `release` branch into the submodule tree and `npm run sync` stamps it into package.json, so the desktop version always equals that branch's `VERSION`. A tag that does not match makes the builds publish a draft release for the other version.
+The version is not a free choice. The CI build workflows copy `VERSION` from drawio-dev's `release` branch into the submodule tree and `npm run sync` synchronizes the manifest and lockfile root version without resolving dependencies, so the desktop version always equals that branch's `VERSION`. A tag that does not match makes the builds publish a draft release for the other version.
 
 drawio-dev's "Deploy to Public GitHub" workflow pushes the release to jgraph/drawio's dev branch together with the tag `vX.Y.Z`, which the ChangeLog link in the draft release notes needs. The submodule follows the tip of dev, the branch `.gitmodules` tracks, not the tag: dev can be ahead of the tag (after 31.5.2 it gained a settings commit). Once dev carries `VERSION` X.Y.Z, move the submodule on an up-to-date dev checkout:
 
