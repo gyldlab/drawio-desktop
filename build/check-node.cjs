@@ -6,8 +6,10 @@ const path = require('node:path');
 function readContract(root)
 {
     const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
-    const manifest = JSON.parse(read('package.json'));
-    const lock = JSON.parse(read('package-lock.json'));
+    // Match version sync's support for Windows UTF-8 metadata with a BOM.
+    const readJson = (name) => JSON.parse(read(name).replace(/^\uFEFF/, ''));
+    const manifest = readJson('package.json');
+    const lock = readJson('package-lock.json');
     return {
         engine: manifest.engines?.node,
         lockEngine: lock.packages?.['']?.engines?.node,

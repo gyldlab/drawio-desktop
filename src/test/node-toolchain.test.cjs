@@ -2,6 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const {readContract, checkNodeContract} = require('../../build/check-node.cjs');
 
 const contract = {engine: '>=24.0.0', lockEngine: '>=24.0.0', selector: '24'};
@@ -9,6 +10,32 @@ const contract = {engine: '>=24.0.0', lockEngine: '>=24.0.0', selector: '24'};
 test('checked-in Node declarations agree with the build baseline', () =>
 {
     assert.deepEqual(readContract(path.resolve(__dirname, '../..')), contract);
+});
+
+test('Windows UTF-8 BOM and CRLF metadata retain the same Node contract', t =>
+{
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'drawio-node-contract-'));
+    t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+    const files = {
+        'package.json': {engines: {node: contract.engine}},
+        'package-lock.json': {packages: {'': {engines: {node: contract.lockEngine}}}}
+    };
+    for (const [name, value] of Object.entries(files))
+    {
+        fs.writeFileSync(path.join(root, name), '\uFEFF' + JSON.stringify(value, null, 2).replace(/\n/g, '\r\n') + '\r\n');
+    }
+    fs.writeFileSync(path.join(root, '.nvmrc'), '\uFEFF24\r\n');
+    const paths = [...Object.keys(files), '.nvmrc'];
+    const before = paths.map(name => fs.readFileSync(path.join(root, name)));
+    assert.deepEqual(readContract(root), contract);
+    assert.equal(checkNodeContract(readContract(root), '24.23.0').matchesBaseline, true);
+    assert.deepEqual(paths.map(name => fs.readFileSync(path.join(root, name))), before);
+
+    // Encoding support must not permit a conflicting or invalid declaration.
+    fs.writeFileSync(path.join(root, 'package-lock.json'), '\uFEFF' + JSON.stringify({packages: {'': {engines: {node: '>=22.0.0'}}}}));
+    assert.throws(() => checkNodeContract(readContract(root), '24.23.0'), /contract mismatch/);
+    fs.writeFileSync(path.join(root, 'package-lock.json'), '\uFEFF{');
+    assert.throws(() => readContract(root), SyntaxError);
 });
 
 test('build workflows share the version selector and check it before installing', () =>
