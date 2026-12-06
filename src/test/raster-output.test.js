@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { EventEmitter } from 'node:events';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { renderRasterOutput } from '../main/raster-output.js';
+import { parseDrawioArgs } from '../main/args.js';
 
 function pngChunk(name, data)
 {
@@ -115,6 +116,23 @@ test('JPEG keeps height precedence, quality and base64 output', async () =>
 	assert.deepEqual(f.successes, [Buffer.from('jpeg encoder result').toString('base64')]);
 	assert.deepEqual(f.errors, []);
 });
+
+for (const [name, flags, expected] of [
+	['explicit zero', ['--quality', '0'], 0],
+	['omitted quality', [], 90],
+	['unparseable quality', ['--quality', 'abc'], 90]
+])
+{
+	test('JPEG CLI export preserves ' + name, async () =>
+	{
+		const {opts} = parseDrawioArgs(['node', 'drawio', ...flags]);
+		const f = fixture({args: {format: 'jpeg', jpegQuality: opts.quality}});
+		await f.run();
+		assert.deepEqual(f.calls.at(-1), ['jpeg', expected]);
+		assert.deepEqual(f.errors, []);
+		assert.equal(f.successes.length, 1);
+	});
+}
 
 test('PNG capture preserves pixels and embeds the resolved diagram', async () =>
 {
