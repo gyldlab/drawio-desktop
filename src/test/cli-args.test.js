@@ -471,6 +471,28 @@ describe('-p / --page-index', () =>
 		}
 	});
 
+	test('page index rejects trailing junk and non-decimal spellings', () =>
+	{
+		for (const value of ['2junk', '2e1', '0x2'])
+		{
+			for (const flags of [['-p', value], ['-p' + value], ['--page-index', value], ['--page-index=' + value]])
+			{
+				assert.ok(Number.isNaN(parse(flags).opts.pageIndex), JSON.stringify(flags));
+			}
+		}
+	});
+
+	test('page index accepts positive signs and surrounding spaces', () =>
+	{
+		for (const value of ['+08', ' 08 ', ' +08 '])
+		{
+			for (const flags of [['-p', value], ['-p' + value], ['--page-index', value], ['--page-index=' + value]])
+			{
+				assert.equal(parse(flags).opts.pageIndex, 7, JSON.stringify(flags));
+			}
+		}
+	});
+
 	test('whole-number page index agrees across option forms', () =>
 	{
 		for (const flags of [['-p', '08'], ['-p08'], ['--page-index', '08'], ['--page-index=08']])
@@ -511,6 +533,31 @@ describe('-g / --page-range', () =>
 	{
 		assert.deepEqual(parse(['-g', '1.5..3']).opts.pageRange, [NaN, 2]);
 		assert.deepEqual(parse(['--page-range=1..3.5']).opts.pageRange, [0, NaN]);
+	});
+
+	test('page range rejects trailing junk and non-decimal spellings at either endpoint', () =>
+	{
+		for (const value of ['2junk', '2e1', '0x2'])
+		{
+			for (const [range, expected] of [[value + '..8', [NaN, 7]], ['1..' + value, [0, NaN]]])
+			{
+				for (const flags of [['-g', range], ['-g' + range], ['--page-range', range], ['--page-range=' + range]])
+				{
+					assert.deepEqual(parse(flags).opts.pageRange, expected, JSON.stringify(flags));
+				}
+			}
+		}
+	});
+
+	test('page range accepts positive signs and surrounding spaces at both endpoints', () =>
+	{
+		for (const value of ['+02..+08', ' 02 .. 08 ', ' +02 .. +08 '])
+		{
+			for (const flags of [['-g', value], ['-g' + value], ['--page-range', value], ['--page-range=' + value]])
+			{
+				assert.deepEqual(parse(flags).opts.pageRange, [1, 7], JSON.stringify(flags));
+			}
+		}
 	});
 
 	test('whole-number page range agrees across option forms', () =>
