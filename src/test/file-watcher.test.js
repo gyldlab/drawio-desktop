@@ -272,3 +272,100 @@ test('delivers ordinary file edits and releases the watch on close using real fs
 	assert.deepEqual(watcher.watchedPaths(winA), []);
 	assert.equal(nativeWatcher.listenerCount('change'), 0);
 });
+
+
+// A file change can already be in dispatch when its document watch is
+// removed. Reopening the same document creates a different registration.
+test('retired registration ignores an already queued ordinary document change', () =>
+{
+	const fake = fakeFs();
+	const watcher = new FileWatcher(fake);
+	const file = '/tmp/a.drawio';
+	const seen = [];
+	watcher.watch(winA, file, () => seen.push('old'));
+	const queued = fake.listeners.get(file)[0];
+	assert.equal(watcher.unwatch(winA, file), true);
+	queued({mtimeMs: 2}, {mtimeMs: 1});
+	assert.deepEqual(seen, []);
+	watcher.watch(winA, file, () => seen.push('new'));
+	queued({mtimeMs: 3}, {mtimeMs: 2});
+	fake.change(file, {mtimeMs: 3}, {mtimeMs: 2});
+	assert.deepEqual(seen, ['new']);
+	watcher.unwatchAll(winA);
+});
+
+test('closing a document during a shared change does not deliver its retired callback', () =>
+{
+	const fake = fakeFs();
+	const watcher = new FileWatcher(fake);
+	const file = '/tmp/shared.drawio';
+	const seen = [];
+	watcher.watch(winA, file, () =>
+	{
+		seen.push('a');
+		watcher.unwatchAll(winB);
+	});
+	watcher.watch(winB, file, () => seen.push('b'));
+	fake.change(file, {mtimeMs: 2}, {mtimeMs: 1});
+	assert.deepEqual(seen, ['a']);
+	assert.deepEqual(watcher.watchedPaths(winB), []);
+	assert.equal(fake.listenerCount(file), 1);
+	watcher.unwatchAll(winA);
+});
+
+test('real filesystem dispatch ignores a closed or reopened document registration', {timeout: 10000}, async t =>
+{
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drawio-document-retirement-'));
+	const file = path.join(dir, 'diagram.drawio');
+	let native;
+	const watcher = new FileWatcher({
+		watchFile(filePath, listener)
+		{
+			native = fs.watchFile(filePath, {interval: 50}, listener);
+			return native;
+		},
+		unwatchFile(filePath, listener)
+		{
+			fs.unwatchFile(filePath, listener);
+		}
+	});
+	t.after(() =>
+	{
+		watcher.unwatchAll(winA);
+		watcher.unwatchAll(winB);
+		fs.rmSync(dir, {recursive: true, force: true});
+	});
+	fs.writeFileSync(file, '<mxfile/>');
+	const seen = [];
+	let reopened = false;
+	watcher.watch(winA, file, () =>
+	{
+		seen.push('a');
+		if (!reopened)
+		{
+			reopened = true;
+			watcher.unwatchAll(winB);
+			watcher.watch(winB, file, () => seen.push('new'));
+		}
+	});
+	watcher.watch(winB, file, () => seen.push('old'));
+	// Wait for polling to observe an actual ordinary edit. Do not depend on
+	// wall-clock timestamp precision: each retry changes the file size.
+	for (let i = 0; i < 40 && !reopened; i++)
+	{
+		await delay(100);
+		fs.appendFileSync(file, '\n ');
+	}
+	assert.equal(reopened, true, 'filesystem did not deliver the first edit');
+	assert.ok(!seen.includes('old'), 'retired native listener received a change');
+	for (let i = 0; i < 40 && !seen.includes('new'); i++)
+	{
+		await delay(100);
+		fs.appendFileSync(file, '\n ');
+	}
+	assert.ok(seen.includes('new'), 'reopened document did not receive a later edit');
+	assert.equal(native.listenerCount('change'), 2);
+	assert.equal(watcher.unwatchAll(winA), 1);
+	assert.equal(watcher.unwatchAll(winB), 1);
+	assert.equal(native.listenerCount('change'), 0);
+});

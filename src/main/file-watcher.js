@@ -25,7 +25,16 @@ export default class FileWatcher
 			return false;
 		}
 
-		const listener = (curr, prev) => onChange(curr, prev);
+		const listener = (curr, prev) =>
+		{
+			// A filesystem change may already be in dispatch when this
+			// registration is removed. Only the current listener may
+			// notify its document, including after reopening the same path.
+			if (this.watches.get(owner)?.get(filePath) === listener)
+			{
+				onChange(curr, prev);
+			}
+		};
 		// Do not record a watch until the filesystem registration succeeds.
 		this.fs.watchFile(filePath, listener);
 		ownerWatches.set(filePath, listener);
