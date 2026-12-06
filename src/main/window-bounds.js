@@ -26,6 +26,14 @@ function parseSavedInteger(value)
 		? number : NaN;
 }
 
+// Save the normal-state rectangle separately from the mode flags. Current
+// bounds can describe a maximized, fullscreen or minimized window instead.
+export function serializeWindowState(win)
+{
+	const {width, height, x, y} = win.getNormalBounds();
+	return [width, height, x, y, win.isMaximized(), win.isFullScreen()].join(',');
+}
+
 // Parses the comma separated 'lastWinSize' value: width,height,x,y,maximized,fullScreen
 export function parseLastWinSize(lastWinSizeStr)
 {

@@ -2,7 +2,7 @@
 // Run with: npm test
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLastWinSize, placeWindowOnDisplays } from '../main/window-bounds.js';
+import { parseLastWinSize, placeWindowOnDisplays, serializeWindowState } from '../main/window-bounds.js';
 
 // 1920x1200 laptop minus taskbar
 const laptop = {x: 0, y: 0, width: 1920, height: 1152};
@@ -175,5 +175,74 @@ describe('placeWindowOnDisplays', () =>
 		assert.deepEqual(
 			placeWindowOnDisplays({x: null, y: null, width: 2000, height: 1600}, [primary], primary),
 			{x: 100, y: 50, width: 1000, height: 700});
+	});
+});
+
+
+describe('normal-state geometry persistence', () =>
+{
+	const original = {x: 120, y: 80, width: 900, height: 700};
+
+	function windowState(normal, current, maximized, fullScreen)
+	{
+		return {
+			getNormalBounds: () => ({...normal}),
+			getSize: () => [current.width, current.height],
+			getPosition: () => [current.x, current.y],
+			isMaximized: () => maximized,
+			isFullScreen: () => fullScreen
+		};
+	}
+
+	for (const [name, current, maximized, fullScreen] of [
+		['normal', original, false, false],
+		['maximized', {x: -8, y: -8, width: 1936, height: 1168}, true, false],
+		['minimized', {x: -32000, y: -32000, width: 160, height: 28}, false, false],
+		['fullscreen', {x: 0, y: 0, width: 1920, height: 1200}, false, true],
+		['maximized and fullscreen', {x: 0, y: 0, width: 1920, height: 1200}, true, true]
+	])
+	{
+		test('retains normal geometry and existing flags when ' + name, () =>
+		{
+			const win = windowState(original, current, maximized, fullScreen);
+			const stored = serializeWindowState(win);
+			assert.equal(stored, [900, 700, 120, 80, maximized, fullScreen].join(','));
+			const restored = parseLastWinSize(stored);
+			assert.deepEqual(restored, {...original, maximized, fullScreen});
+			assert.deepEqual(placeWindowOnDisplays(restored, [laptop], laptop), original);
+		});
+	}
+
+	test('preserves the normal rectangle on a secondary monitor with negative coordinates', () =>
+	{
+		const normal = {x: -1700, y: 60, width: 1000, height: 800};
+		const win = windowState(normal, {...leftMonitor}, true, false);
+		const restored = parseLastWinSize(serializeWindowState(win));
+		assert.deepEqual(placeWindowOnDisplays(restored, [leftMonitor, laptop], laptop), normal);
+		assert.equal(restored.maximized, true);
+	});
+
+	test('uses normal dimensions to recover on the primary after undocking', () =>
+	{
+		const normal = {x: 3800, y: 60, width: 2200, height: 1400};
+		const win = windowState(normal, {...ultrawide}, true, false);
+		const restored = parseLastWinSize(serializeWindowState(win));
+		assert.deepEqual(placeWindowOnDisplays(restored, [laptop], laptop),
+			{x: 0, y: 0, width: 1920, height: 1152});
+		assert.equal(restored.maximized, true);
+	});
+
+	test('reads normal geometry as one snapshot and retains the existing six-field format', () =>
+	{
+		let reads = 0;
+		const win = {
+			getNormalBounds() { reads++; return {...original}; },
+			getSize() { throw new Error('current dimensions must not be read'); },
+			getPosition() { throw new Error('current position must not be read'); },
+			isMaximized: () => false,
+			isFullScreen: () => false
+		};
+		assert.equal(serializeWindowState(win), '900,700,120,80,false,false');
+		assert.equal(reads, 1);
 	});
 });

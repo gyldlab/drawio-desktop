@@ -8,7 +8,7 @@ import { renderRasterOutput } from './raster-output.js';
 import zlib from 'zlib';
 import log from'electron-log';
 import { parseDrawioArgs, formatHelp, normalizeExportFormat } from './args.js';
-import { parseLastWinSize, placeWindowOnDisplays } from './window-bounds.js';
+import { parseLastWinSize, placeWindowOnDisplays, serializeWindowState } from './window-bounds.js';
 import { getUpdateChannel } from './update-channel.js';
 import { listExportFiles, lexists, openExportFile } from './export-files.js';
 import { getSystem32Path } from './system-path.js';
@@ -826,9 +826,7 @@ function createWindow (opt = {})
 	{
 		if (store != null)
 		{
-			const size = win.getSize();
-			const pos = win.getPosition();
-			store.set('lastWinSize', size[0] + ',' + size[1] + ',' + pos[0] + ',' + pos[1] + ',' + win.isMaximized() + ',' + win.isFullScreen());
+			store.set('lastWinSize', serializeWindowState(win));
 		}
 	}
 
