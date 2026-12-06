@@ -82,6 +82,81 @@ test('PDF output preserves whole-document page sizes, annotations and embedded d
 	assert.equal(groups[1][0].get(PDFName.of('TU')).decodeText(), annotations[1].tip);
 });
 
+test('PDF note rectangles stay on their pages at opposite corners', async () =>
+{
+	const annots = [
+		{page: 2, type: 'note', x: 790, y: 4, w: 10, h: 8, pw: 800, ph: 1000, tip: 'Review: Café 日本語 😀'},
+		{page: 1, type: 'note', x: 0, y: 782, w: 20, h: 10, pw: 612, ph: 792, tip: 'Corner: Ω'},
+		{page: 1, type: 'tooltip', x: 15, y: 25, w: 35, h: 45, pw: 306, ph: 396, tip: 'Tooltip: 日本語 😀'},
+		annotations[0]
+	];
+	const f = fixture({annots});
+	await f.run();
+	assert.deepEqual(f.errors, []);
+	assert.equal(f.successes.length, 1);
+	const output = await PDFDocument.load(f.successes[0]);
+	const pages = output.getPages();
+	assert.deepEqual(pages.map(p => [p.getWidth(), p.getHeight()]), [[612, 792], [400, 500]]);
+	const groups = pages.map(page => Array.from({length: page.node.Annots().size()},
+		(_, i) => output.context.lookup(page.node.Annots().get(i))));
+	assert.deepEqual(groups.map(group => group.map(a => a.get(PDFName.of('Subtype')).toString())),
+		[['/Text', '/Popup', '/Widget', '/Text', '/Popup'], ['/Text', '/Popup']]);
+	const rectangles = groups.map(group => group.map(a =>
+	{
+		const rect = a.get(PDFName.of('Rect'));
+		return Array.from({length: rect.size()}, (_, i) => rect.get(i).asNumber());
+	}));
+	assert.deepEqual(rectangles, [
+		[[0, 0, 16, 16], [20, 0, 200, 110], [30, 652, 100, 742], [2, 734, 18, 750], [22, 652, 202, 762]],
+		[[384, 484, 400, 500], [200, 390, 380, 500]]
+	]);
+	assert.equal(groups[0][0].get(PDFName.of('Contents')).decodeText(), annots[1].tip);
+	assert.equal(groups[0][2].get(PDFName.of('TU')).decodeText(), annots[2].tip);
+	assert.equal(groups[1][0].get(PDFName.of('Contents')).decodeText(), annots[0].tip);
+	// Annotation layout must not change the original page drawing streams.
+	const drawingStreams = document => document.getPages().map(page =>
+	{
+		const contents = page.node.Contents();
+		return Array.from({length: contents.size()}, (_, i) =>
+			Buffer.from(document.context.lookup(contents.get(i)).getContents()));
+	});
+	const baseline = fixture({annots: []});
+	await baseline.run();
+	assert.deepEqual(baseline.errors, []);
+	assert.equal(baseline.successes.length, 1);
+	const originalStreams = drawingStreams(await PDFDocument.load(baseline.successes[0]));
+	// The library may wrap page contents in graphics-state streams when
+	// adding annotations. Each original drawing stream must remain intact.
+	drawingStreams(output).forEach((streams, i) =>
+	{
+		assert.deepEqual(streams.filter(stream => originalStreams[i].some(original => original.equals(stream))),
+			originalStreams[i]);
+	});
+});
+
+test('PDF notes fit a compact diagram page', async () =>
+{
+	const compact = await PDFDocument.create();
+	compact.addPage([12, 10]).drawRectangle({x: 10, y: 8, width: 2, height: 2, color: rgb(0.2, 0.5, 0.7)});
+	const f = fixture({annots: [
+		{page: 1, type: 'note', x: 10, y: 0, w: 2, h: 2, pw: 12, ph: 10, tip: 'Compact diagram'}
+	]});
+	f.contents.printToPDF = async () => compact.save();
+	await f.run();
+	assert.deepEqual(f.errors, []);
+	assert.equal(f.successes.length, 1);
+	const output = await PDFDocument.load(f.successes[0]);
+	assert.equal(output.getPageCount(), 1);
+	const page = output.getPage(0);
+	assert.deepEqual([page.getWidth(), page.getHeight()], [12, 10]);
+	const rects = Array.from({length: page.node.Annots().size()}, (_, i) =>
+	{
+		const rect = output.context.lookup(page.node.Annots().get(i)).get(PDFName.of('Rect'));
+		return Array.from({length: rect.size()}, (_, j) => rect.get(j).asNumber());
+	});
+	assert.deepEqual(rects, [[2, 0, 12, 10], [0, 0, 12, 10]]);
+});
+
 test('PDF output without diagram embedding or annotations keeps the pages', async () =>
 {
 	const f = fixture({xml: null, annots: []});

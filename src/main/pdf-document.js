@@ -29,7 +29,8 @@ function addDiagramAnnotations(pdfDoc, annots, log)
 
 			const page = pages[t.page - 1];
 			const pageH = page.getHeight();
-			const sx = page.getWidth() / t.pw;
+			const pageW = page.getWidth();
+			const sx = pageW / t.pw;
 			const sy = pageH / t.ph;
 			const text = PDFHexString.fromText(t.tip.substring(0, 4096));
 
@@ -37,13 +38,14 @@ function addDiagramAnnotations(pdfDoc, annots, log)
 			{
 				// Sticky note with the standard viewer icon centered on the
 				// bottom left corner of the cell (NoZoom | NoRotate | Print)
-				const ix = Math.max(8, t.x * sx);
-				const iy = Math.max(8, pageH - (t.y + t.h) * sy);
+				const half = Math.min(8, pageW / 2, pageH / 2);
+				const ix = Math.max(half, Math.min(pageW - half, t.x * sx));
+				const iy = Math.max(half, Math.min(pageH - half, pageH - (t.y + t.h) * sy));
 
 				const note = context.obj({
 					Type: 'Annot',
 					Subtype: 'Text',
-					Rect: [ix - 8, iy - 8, ix + 8, iy + 8],
+					Rect: [ix - half, iy - half, ix + half, iy + half],
 					Contents: text,
 					Name: 'Comment',
 					F: 28,
@@ -52,10 +54,16 @@ function addDiagramAnnotations(pdfDoc, annots, log)
 				});
 				const noteRef = context.register(note);
 
+				// Keep the popup on the page. Prefer the right of the note,
+				// then the left; reduce its size only for a small page.
+				const popupW = Math.min(180, pageW);
+				const popupH = Math.min(110, pageH);
+				const px = ix + 12 + popupW <= pageW ? ix + 12 : Math.max(0, ix - 12 - popupW);
+				const py = Math.max(0, Math.min(pageH - popupH, iy - 90));
 				const popup = context.obj({
 					Type: 'Annot',
 					Subtype: 'Popup',
-					Rect: [ix + 12, Math.max(0, iy - 90), ix + 192, iy + 20],
+					Rect: [px, py, px + popupW, py + popupH],
 					Parent: noteRef,
 					Open: false
 				});
