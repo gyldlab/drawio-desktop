@@ -38,6 +38,25 @@ test('Windows UTF-8 BOM and CRLF metadata retain the same Node contract', t =>
     assert.throws(() => readContract(root), SyntaxError);
 });
 
+test('Bun aliases preserve Node commands and the complete application test list', () =>
+{
+    const root = path.resolve(__dirname, '../..');
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    assert.equal(pkg.scripts.sync, 'node ./sync.cjs');
+    assert.equal(pkg.scripts['sync:bun'], 'bun ./sync.cjs');
+
+    const nodeTest = /^node --test (.+)$/.exec(pkg.scripts.test ?? '');
+    const bunTest = /^bun test (.+)$/.exec(pkg.scripts['test:bun'] ?? '');
+    assert.ok(nodeTest, 'the original Node test command remains available');
+    assert.ok(bunTest, 'the Bun test command is available');
+    const nodeFiles = nodeTest[1].trim().split(/\s+/);
+    const bunFiles = bunTest[1].trim().split(/\s+/);
+    assert.deepEqual(bunFiles, nodeFiles, 'Bun runs every existing application test file');
+    assert.equal(new Set(bunFiles).size, nodeFiles.length, 'no duplicate test entries');
+    assert.ok(nodeFiles.every(file => fs.existsSync(path.join(root, file))),
+        'every shared test file exists');
+});
+
 test('build workflows share the version selector and check it before installing', () =>
 {
     const root = path.resolve(__dirname, '../..');
