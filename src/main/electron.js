@@ -4,7 +4,7 @@ import path from 'path';
 import url from 'url';
 import {Menu as menu, shell, dialog, session, screen, ClipboardItem, 
 		clipboard, nativeImage, nativeTheme, ipcMain, app, BrowserWindow} from 'electron';
-import { writePngWithText } from './png-output.js';
+import { renderRasterOutput } from './raster-output.js';
 import zlib from 'zlib';
 import log from'electron-log';
 import { parseDrawioArgs, formatHelp, normalizeExportFormat } from './args.js';
@@ -3065,59 +3065,17 @@ function exportDiagram(event, args, directFinalize)
 				{
 					//Adds an extra pixel to prevent scrollbars from showing
 					var newBounds = {width: Math.ceil(bounds.width + bounds.x) + 1, height: Math.ceil(bounds.height + bounds.y) + 1};
-					browser.setBounds(newBounds);
-					
-					//TODO The browser takes sometime to show the graph (also after resize it takes some time to render)
-					//	 	1 sec is most probably enough (for small images, 5 for large ones) BUT not a stable solution
-					setTimeout(function()
-					{
-						// Ended by a CLI timeout in the meantime
-						if (browser.isDestroyed()) return;
-
-						browser.capturePage().then(function(img)
-						{
-							//Image is double the given bounds, so resize is needed!
-							var tScale = 1;
-
-							//If user defined width and/or height, enforce it precisely here. Height override width
-							if (args.h)
-							{
-								tScale = args.h / newBounds.height;
-							}
-							else if (args.w)
-							{
-								tScale = args.w / newBounds.width;
-							}
-							
-							newBounds.width *= tScale;
-							newBounds.height *= tScale;
-							img = img.resize(newBounds);
-
-							var data = args.format == 'png'? img.toPNG() : img.toJPEG(args.jpegQuality || 90);
-							
-							if (args.dpi != null && args.format == 'png')
-							{
-								data = writePngWithText(data, 'dpi', args.dpi, false, false, log);
-							}
-							
-							var embedSource = (resolvedXml != null) ? resolvedXml : args.xml;
-
-							if (args.embedXml == "1" && args.format == 'png' && embedSource != null)
-							{
-								data = writePngWithText(data, "mxGraphModel", embedSource, true,
-										base64encoded, log);
-							}
-							else
-							{
-								if (base64encoded)
-								{
-									data = data.toString('base64');
-								}
-							}
-							
-							event.reply('export-success', data);
-						});
-					}, bounds.width * bounds.height < LARGE_IMAGE_AREA? 1000 : 5000);
+					// Retain the existing delay while the graph settles after resize.
+					renderRasterOutput(browser, {
+						bounds: newBounds,
+						args,
+						resolvedXml,
+						base64encoded,
+						waitMs: bounds.width * bounds.height < LARGE_IMAGE_AREA ? 1000 : 5000,
+						log
+					}, data => event.reply('export-success', data),
+						error => event.reply('export-error', error))
+						.catch(error => log.error('Failed to report raster export result:', error));
 				}
 				else if (args.format == 'pdf')
 				{

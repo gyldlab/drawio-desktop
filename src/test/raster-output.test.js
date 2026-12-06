@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
+import { renderRasterOutput } from '../main/raster-output.js';
+
+function pngChunk(name, data)
+{
+	const type = Buffer.from(name, 'ascii');
+	const result = Buffer.alloc(data.length + 12);
+	result.writeUInt32BE(data.length, 0);
+	type.copy(result, 4);
+	data.copy(result, 8);
+	result.writeUInt32BE(crc32(Buffer.concat([type, data])), data.length + 8);
+	return result;
+}
+
+const signature = Buffer.from('89504e470d0a1a0a', 'hex');
+const header = Buffer.alloc(13);
+header.writeUInt32BE(2, 0);
+header.writeUInt32BE(2, 4);
+header[8] = 8;
+header[9] = 6;
+const pixels = Buffer.from([
+	0, 255, 0, 0, 255, 0, 255, 0, 255,
+	0, 0, 0, 255, 255, 255, 255, 255, 255
+]);
+const inputPng = Buffer.concat([signature, pngChunk('IHDR', header),
+	pngChunk('IDAT', deflateSync(pixels)), pngChunk('IEND', Buffer.alloc(0))]);
+
+function inspectPng(bytes)
+{
+	assert.deepEqual(bytes.subarray(0, 8), signature);
+	const chunks = [];
+	let offset = 8;
+	while (offset < bytes.length)
+	{
+		const size = bytes.readUInt32BE(offset);
+		const type = bytes.subarray(offset + 4, offset + 8);
+		const data = bytes.subarray(offset + 8, offset + 8 + size);
+		assert.equal(bytes.readUInt32BE(offset + 8 + size),
+			crc32(Buffer.concat([type, data])));
+		chunks.push({name: type.toString('ascii'), data});
+		offset += size + 12;
+	}
+	assert.equal(offset, bytes.length);
+	return chunks;
+}
+
+function fixture(options = {})
+{
+	const calls = [];
+	const successes = [];
+	const errors = [];
+	const image = {
+		resize(bounds)
+		{
+			calls.push(['resize', bounds]);
+			return this;
+		},
+		toPNG()
+		{
+			calls.push(['png']);
+			return inputPng;
+		},
+		toJPEG(quality)
+		{
+			calls.push(['jpeg', quality]);
+			// Encoder delegation fixture only; no claim of JPEG encoding.
+			return Buffer.from('jpeg encoder result');
+		}
+	};
+	const browser = {
+		destroyed: false,
+		isDestroyed() { return this.destroyed; },
+		setBounds(bounds) { calls.push(['bounds', {...bounds}]); },
+		async capturePage() { calls.push(['capture']); return image; }
+	};
+	const settings = {
+		bounds: {width: 20, height: 10},
+		args: {format: 'png'},
+		resolvedXml: null,
+		base64encoded: false,
+		waitMs: 0,
+		log: console,
+		...options
+	};
+	return {
+		browser, image, calls, successes, errors, settings,
+		run(onSuccess = data => successes.push(data), onError = error => errors.push(error))
+		{
+			return renderRasterOutput(browser, settings, onSuccess, onError);
+		}
+	};
+}
+
+test('ordinary PNG capture preserves output and requested width', async () =>
+{
+	const f = fixture({args: {format: 'png', w: 30}});
+	await f.run();
+	assert.deepEqual(f.calls, [['bounds', {width: 20, height: 10}],
+		['capture'], ['resize', {width: 30, height: 15}], ['png']]);
+	assert.deepEqual(f.successes, [inputPng]);
+	assert.deepEqual(f.errors, []);
+	assert.deepEqual(f.settings.bounds, {width: 20, height: 10});
+});
+
+test('JPEG keeps height precedence, quality and base64 output', async () =>
+{
+	const f = fixture({args: {format: 'jpeg', w: 30, h: 12, jpegQuality: 65},
+		base64encoded: true});
+	await f.run();
+	assert.deepEqual(f.calls.slice(-2), [['resize', {width: 24, height: 12}], ['jpeg', 65]]);
+	assert.deepEqual(f.successes, [Buffer.from('jpeg encoder result').toString('base64')]);
+	assert.deepEqual(f.errors, []);
+});
+
+test('PNG capture preserves pixels and embeds the resolved diagram', async () =>
+{
+	const xml = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" value="Caf\u00e9 \u03a9"/></root></mxGraphModel>';
+	const f = fixture({args: {format: 'png', dpi: 300, embedXml: '1', xml: '<old/>'},
+		resolvedXml: xml, base64encoded: true});
+	await f.run();
+	assert.equal(f.successes.length, 1);
+	assert.deepEqual(f.errors, []);
+	const chunks = inspectPng(Buffer.from(f.successes[0], 'base64'));
+	const density = chunks.filter(c => c.name === 'pHYs');
+	assert.equal(density.length, 1);
+	assert.equal(density[0].data.readUInt32BE(0), 11811);
+	assert.equal(density[0].data.readUInt32BE(4), 11811);
+	const metadata = chunks.filter(c => c.name === 'zTXt');
+	assert.equal(metadata.length, 1);
+	const split = metadata[0].data.indexOf(0);
+	assert.equal(metadata[0].data.subarray(0, split).toString(), 'mxGraphModel');
+	assert.equal(metadata[0].data[split + 1], 0);
+	assert.equal(decodeURIComponent(inflateSync(metadata[0].data.subarray(split + 2)).toString()), xml);
+	assert.deepEqual(inflateSync(Buffer.concat(chunks.filter(c => c.name === 'IDAT').map(c => c.data))), pixels);
+});
+
+for (const [name, change] of [
+	['synchronous bounds failure', (f, error) => { f.browser.setBounds = () => { throw error; }; }],
+	['asynchronous bounds failure', (f, error) => { f.browser.setBounds = async () => { throw error; }; }],
+	['synchronous capture failure', (f, error) => { f.browser.capturePage = () => { throw error; }; }],
+	['rejected capture', (f, error) => { f.browser.capturePage = async () => { throw error; }; }],
+	['resize failure', (f, error) => { f.image.resize = () => { throw error; }; }],
+	['encoder failure', (f, error) => { f.image.toPNG = () => { throw error; }; }]
+])
+{
+	test(name + ' reports one ordinary export error', async () =>
+	{
+		const f = fixture();
+		const error = new Error(name);
+		change(f, error);
+		await f.run();
+		assert.deepEqual(f.successes, []);
+		assert.deepEqual(f.errors, [error]);
+	});
+}
+
+test('already closed window performs no export work', async () =>
+{
+	const f = fixture();
+	f.browser.destroyed = true;
+	await f.run();
+	assert.deepEqual(f.calls, []);
+	assert.deepEqual(f.successes, []);
+	assert.deepEqual(f.errors, []);
+});
+
+test('closure during the settling interval does not start capture', async () =>
+{
+	const f = fixture();
+	f.browser.setBounds = () => { f.browser.destroyed = true; };
+	await f.run();
+	assert.deepEqual(f.calls, []);
+	assert.deepEqual(f.successes, []);
+	assert.deepEqual(f.errors, []);
+});
+
+for (const reject of [false, true])
+{
+	test('closure during capture ignores late ' + (reject ? 'failure' : 'image'), async () =>
+	{
+		const f = fixture();
+		let settle, started;
+		const captureStarted = new Promise(resolve => { started = resolve; });
+		f.browser.capturePage = () => new Promise((resolve, rejectCapture) =>
+		{
+			settle = reject ? () => rejectCapture(new Error('capture ended')) : () => resolve(f.image);
+			started();
+		});
+		const result = f.run();
+		await captureStarted;
+		f.browser.destroyed = true;
+		settle();
+		await result;
+		assert.deepEqual(f.calls, [['bounds', {width: 20, height: 10}]]);
+		assert.deepEqual(f.successes, []);
+		assert.deepEqual(f.errors, []);
+	});
+}
+
+test('a failure to report success is not reported as a second export result', async () =>
+{
+	const f = fixture();
+	const failure = new Error('result receiver unavailable');
+	await assert.rejects(f.run(() => { throw failure; }), error => error === failure);
+	assert.deepEqual(f.errors, []);
+});
+
+test('a failure to report an error remains observable to the caller', async () =>
+{
+	const f = fixture();
+	const failure = new Error('result receiver unavailable');
+	f.browser.capturePage = async () => { throw new Error('capture failed'); };
+	await assert.rejects(f.run(undefined, () => { throw failure; }), error => error === failure);
+	assert.deepEqual(f.successes, []);
+});
