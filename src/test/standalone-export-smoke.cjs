@@ -58,6 +58,50 @@ function hashFile(file)
 	}
 }
 
+function spawnWithLogs(row, cwd, timeout, save)
+{
+	try
+	{
+		// Create both logs before launch and stream directly to disk, even if
+		// the process fails to start or is stopped by the timeout.
+		const stdout = fs.openSync(row.stdout, 'wx');
+		try
+		{
+			const stderr = fs.openSync(row.stderr, 'wx');
+			try
+			{
+				const r = Bun.spawnSync(row.argv, {cwd, stdin: 'ignore',
+					stdout, stderr, timeout, killSignal: 'SIGKILL'});
+				row.exitCode = r.exitCode;
+				row.signal = r.signalCode ?? null;
+				row.timedOut = r.exitedDueToTimeout;
+				row.processError = null;
+				return r;
+			}
+			finally
+			{
+				fs.closeSync(stderr);
+				row.stderrSHA256 = hashFile(row.stderr);
+			}
+		}
+		finally
+		{
+			fs.closeSync(stdout);
+			row.stdoutSHA256 = hashFile(row.stdout);
+		}
+	}
+	catch (error)
+	{
+		row.processError = error.message;
+		throw error;
+	}
+	finally
+	{
+		row.endedUTC = new Date().toISOString();
+		save();
+	}
+}
+
 function git(root, ...args)
 {
 	const r = Bun.spawnSync(['git', '-C', root, ...args], {stdout: 'pipe', stderr: 'pipe', timeout: 15000});
@@ -319,28 +363,7 @@ function run()
 			const row = {name, argv: [electron, ...args], profile, output, stdout, stderr, startedUTC: new Date().toISOString(), passed: false};
 			receipt.cases.push(row);
 			save();
-			let r;
-			try
-			{
-				r = Bun.spawnSync([electron, ...args], {cwd: root, stdin: 'ignore',
-					stdout: 'pipe', stderr: 'pipe', timeout: timeoutMs, killSignal: 'SIGKILL'});
-			}
-			catch (error)
-			{
-				row.processError = error.message;
-				row.endedUTC = new Date().toISOString();
-				save();
-				throw error;
-			}
-			fs.writeFileSync(stdout, r.stdout, {flag: 'wx'});
-			fs.writeFileSync(stderr, r.stderr, {flag: 'wx'});
-			row.endedUTC = new Date().toISOString();
-			row.exitCode = r.exitCode;
-			row.signal = r.signalCode ?? null;
-			row.timedOut = r.exitedDueToTimeout;
-			row.processError = null;
-			row.stdoutSHA256 = hash(fs.readFileSync(stdout));
-			row.stderrSHA256 = hash(fs.readFileSync(stderr));
+			const r = spawnWithLogs(row, root, timeoutMs, save);
 			row.outputExists = fs.existsSync(output);
 			const bytes = row.outputExists ? fs.readFileSync(output) : null;
 			if (bytes !== null)
@@ -415,4 +438,5 @@ function run()
 	}
 }
 
-run();
+if (require.main === module) run();
+module.exports = {spawnWithLogs};
