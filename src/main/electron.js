@@ -17,6 +17,7 @@ import FileWatcher from './file-watcher.js';
 import elecUpPkg from 'electron-updater';
 const {autoUpdater} = elecUpPkg;
 import { renderPdfOutput, readPdfXml } from './pdf-document.js';
+import { renderPrintOutput } from './print-output.js';
 import Store from 'electron-store';
 import ProgressBar from './progress-bar.js';
 import contextMenu from 'electron-context-menu';
@@ -2780,38 +2781,15 @@ function exportDiagram(event, args, directFinalize)
 							}
 						};
 						
-						var printFinished = (success, errorType) =>
-						{
-							//Consider all as success
-							event.reply('export-success', {});
-							// Notify the user with an error if it fails
-							if (!success && errorType != 'Print job canceled')
-							{
-								dialog.showMessageBox(null, {
-									type: 'error',
-									title: 'Printing Error',
-									message: 'There was an error printing. ' + errorType
-								});
-							}
-						};
-
-						contents.print(pdfOptions, (success, errorType) =>
-						{
-							// Electron 43.0 to 43.1 failed webContents.print() with any options on
-							// all platforms as 'Invalid printer settings' (electron/electron#52266,
-							// fixed in 43.2.0 and 44.0.0). Kept as a safety net: retry once without
-							// settings so the native dialog opens and the user sets paper size and
-							// scale there, as before Electron 41.
-							if (!success && errorType == 'Invalid printer settings')
-							{
-								console.log('Print settings rejected by Electron, retrying without settings');
-								contents.print({}, printFinished);
-							}
-							else
-							{
-								printFinished(success, errorType);
-							}
-						});
+						renderPrintOutput(browser, contents, pdfOptions,
+							data => event.reply('export-success', data),
+							error => event.reply('export-error', error),
+							errorType => dialog.showMessageBox(null, {
+								type: 'error',
+								title: 'Printing Error',
+								message: 'There was an error printing. ' + errorType
+							}))
+							.catch(error => log.error('Failed to report print export result:', error));
 					}
 					else
 					{
