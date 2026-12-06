@@ -17,6 +17,17 @@ function readContract(root)
     };
 }
 
+// This existing development preflight is for the standalone Node toolchain.
+// Bun and Electron expose compatibility version fields, not that toolchain.
+function standaloneNodeVersion(versions)
+{
+    if (versions.bun != null || versions.electron != null)
+    {
+        throw new Error('The Node build preflight requires standalone Node.js; compatibility runtimes do not qualify');
+    }
+    return versions.node;
+}
+
 function checkNodeContract(contract, version)
 {
     // Only the major-version minimum form used by this project is supported.
@@ -41,7 +52,7 @@ if (require.main === module)
 {
     try
     {
-        const result = checkNodeContract(readContract(path.resolve(__dirname, '..')), process.versions.node);
+        const result = checkNodeContract(readContract(path.resolve(__dirname, '..')), standaloneNodeVersion(process.versions));
         console.log('Node ' + result.version + ' meets the declared minimum; build baseline is Node ' + result.baseline);
         if (!result.matchesBaseline)
         {
@@ -55,4 +66,4 @@ if (require.main === module)
     }
 }
 
-module.exports = {readContract, checkNodeContract};
+module.exports = {readContract, checkNodeContract, standaloneNodeVersion};

@@ -1,14 +1,20 @@
 // Ordinary standalone draw.io export smoke. No browser viewer or production helper
-// is used as an oracle. Run with Node 24+ and an already installed Electron:
-// node src/test/standalone-export-smoke.cjs --electron <exe> --app-root <checkout> --output-root <existing-dir>
+// is used as an oracle. Run with Bun and an already installed Electron:
+// bun src/test/standalone-export-smoke.cjs --electron <exe> --app-root <checkout> --output-root <existing-dir>
 // The app root must be the real, clean desktop checkout with its pinned editor
 // checked out and existing dependencies. Output and profiles are retained.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {spawnSync} = require('node:child_process');
-const {createHash} = require('node:crypto');
-const {crc32, inflateSync, inflateRawSync} = require('node:zlib');
+// Filesystem, path, assertions and compression use Bun's built-in
+// compatibility layer; no separate Node executable is started.
+const {inflateSync, inflateRawSync} = require('node:zlib');
+
+if (typeof Bun === 'undefined')
+{
+	throw new Error('Run the standalone export smoke with Bun');
+}
+const crc32 = bytes => Bun.hash.crc32(bytes);
 
 const timeoutMs = 45000;
 const pageWidth = 420;
@@ -28,13 +34,13 @@ const fixture = '<mxfile host="app.diagrams.net">' + pages.map(p =>
 
 function hash(bytes)
 {
-	return createHash('sha256').update(bytes).digest('hex');
+	return new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 }
 
 // Hash the retained executable without reading its entire payload into memory.
 function hashFile(file)
 {
-	const digest = createHash('sha256');
+	const digest = new Bun.CryptoHasher('sha256');
 	const fd = fs.openSync(file, 'r');
 	const chunk = Buffer.alloc(1024 * 1024);
 	try
@@ -54,10 +60,10 @@ function hashFile(file)
 
 function git(root, ...args)
 {
-	const r = spawnSync('git', ['-C', root, ...args], {encoding: 'utf8', timeout: 15000, windowsHide: true});
-	assert.equal(r.error, undefined);
-	assert.equal(r.status, 0, r.stderr);
-	return r.stdout.trim();
+	const r = Bun.spawnSync(['git', '-C', root, ...args], {stdout: 'pipe', stderr: 'pipe', timeout: 15000});
+	assert.equal(r.exitedDueToTimeout, false, 'Git completed before timeout');
+	assert.equal(r.exitCode, 0, r.stderr.toString('utf8'));
+	return r.stdout.toString('utf8').trim();
 }
 
 function identity(root)
@@ -284,7 +290,8 @@ function run()
 	const out = fs.mkdtempSync(path.join(outputRoot, 'drawio-export-'));
 	const receiptPath = path.join(out, 'receipt.json');
 	const receipt = {scope: 'ordinary standalone export; no product qualification', platform: process.platform,
-		node: process.version, electron, electronSHA256: hashFile(electron), runnerSHA256: hashFile(__filename),
+		runnerRuntime: 'Bun', bun: Bun.version, runnerExecutable: process.execPath,
+		runnerExecutableSHA256: hashFile(process.execPath), electron, electronSHA256: hashFile(electron), runnerSHA256: hashFile(__filename),
 		appRoot: root, outputRoot: out, timeoutMs, cases: [], passed: false,
 		limitations: ['Standalone application only; not a signed candidate or KELD qualification.',
 			'JPEG evidence is dimensions and quantization, not decoded artwork.',
@@ -312,22 +319,26 @@ function run()
 			const row = {name, argv: [electron, ...args], profile, output, stdout, stderr, startedUTC: new Date().toISOString(), passed: false};
 			receipt.cases.push(row);
 			save();
-			const so = fs.openSync(stdout, 'wx'), se = fs.openSync(stderr, 'wx');
 			let r;
 			try
 			{
-				r = spawnSync(electron, args, {cwd: root, stdio: ['ignore', so, se], timeout: timeoutMs,
-					windowsHide: true, killSignal: 'SIGKILL'});
+				r = Bun.spawnSync([electron, ...args], {cwd: root, stdin: 'ignore',
+					stdout: 'pipe', stderr: 'pipe', timeout: timeoutMs, killSignal: 'SIGKILL'});
 			}
-			finally
+			catch (error)
 			{
-				fs.closeSync(so);
-				fs.closeSync(se);
+				row.processError = error.message;
+				row.endedUTC = new Date().toISOString();
+				save();
+				throw error;
 			}
+			fs.writeFileSync(stdout, r.stdout, {flag: 'wx'});
+			fs.writeFileSync(stderr, r.stderr, {flag: 'wx'});
 			row.endedUTC = new Date().toISOString();
-			row.exitCode = r.status;
-			row.signal = r.signal;
-			row.processError = r.error?.message ?? null;
+			row.exitCode = r.exitCode;
+			row.signal = r.signalCode ?? null;
+			row.timedOut = r.exitedDueToTimeout;
+			row.processError = null;
 			row.stdoutSHA256 = hash(fs.readFileSync(stdout));
 			row.stderrSHA256 = hash(fs.readFileSync(stderr));
 			row.outputExists = fs.existsSync(output);
@@ -339,9 +350,9 @@ function run()
 			}
 			try
 			{
-				assert.equal(r.error, undefined, 'subprocess completed');
-				assert.equal(r.signal, null);
-				assert.equal(r.status, invalid ? 1 : 0);
+				assert.equal(r.exitedDueToTimeout, false, 'subprocess completed before timeout');
+				assert.equal(row.signal, null);
+				assert.equal(r.exitCode, invalid ? 1 : 0);
 				if (invalid)
 				{
 					assert.equal(row.outputExists, false);
@@ -388,6 +399,7 @@ function run()
 		assert.deepEqual(receipt.sourceAfter, receipt.source, 'source identities unchanged');
 		assert.equal(hashFile(electron), receipt.electronSHA256, 'Electron executable unchanged');
 		assert.equal(hashFile(__filename), receipt.runnerSHA256, 'runner unchanged');
+		assert.equal(hashFile(process.execPath), receipt.runnerExecutableSHA256, 'Bun executable unchanged');
 		assert.equal(receipt.cases.length, 6);
 		assert.ok(receipt.cases.every(row => row.passed));
 		receipt.passed = true;

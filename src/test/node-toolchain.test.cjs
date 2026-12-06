@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
-const {readContract, checkNodeContract} = require('../../build/check-node.cjs');
+const {readContract, checkNodeContract, standaloneNodeVersion} = require('../../build/check-node.cjs');
 
 const contract = {engine: '>=24.0.0', lockEngine: '>=24.0.0', selector: '24'};
 
@@ -95,4 +95,12 @@ test('unrecognized or prerelease version is not treated as supported', () =>
     {
         assert.throws(() => checkNodeContract(contract, version), /does not meet/);
     }
+});
+
+
+test('compatibility runtime version fields do not qualify standalone Node', () =>
+{
+    assert.equal(standaloneNodeVersion({node: '24.23.0'}), '24.23.0');
+    assert.throws(() => standaloneNodeVersion({bun: '1.4.4', node: '26.3.0'}), /requires standalone Node/);
+    assert.throws(() => standaloneNodeVersion({electron: '44.12.1', node: '24.23.0'}), /requires standalone Node/);
 });
