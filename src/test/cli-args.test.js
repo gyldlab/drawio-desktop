@@ -462,6 +462,22 @@ describe('-p / --page-index', () =>
 	{
 		assert.ok(Number.isNaN(parse(['-p', 'abc']).opts.pageIndex));
 	});
+
+	test('fractional page index does not select a different whole-number page', () =>
+	{
+		for (const flags of [['-p', '2.5'], ['-p2.5'], ['--page-index', '2.5'], ['--page-index=2.5']])
+		{
+			assert.ok(Number.isNaN(parse(flags).opts.pageIndex), flags.join(' '));
+		}
+	});
+
+	test('whole-number page index agrees across option forms', () =>
+	{
+		for (const flags of [['-p', '08'], ['-p08'], ['--page-index', '08'], ['--page-index=08']])
+		{
+			assert.equal(parse(flags).opts.pageIndex, 7, flags.join(' '));
+		}
+	});
 });
 
 // ─── Page range ──────────────────────────────────────────────────────────────
@@ -489,6 +505,20 @@ describe('-g / --page-range', () =>
 	test('0-based range values map below 0', () =>
 	{
 		assert.deepEqual(parse(['-g', '0..2']).opts.pageRange, [-1, 1]);
+	});
+
+	test('fractional page range endpoints do not select different whole-number pages', () =>
+	{
+		assert.deepEqual(parse(['-g', '1.5..3']).opts.pageRange, [NaN, 2]);
+		assert.deepEqual(parse(['--page-range=1..3.5']).opts.pageRange, [0, NaN]);
+	});
+
+	test('whole-number page range agrees across option forms', () =>
+	{
+		for (const flags of [['-g', '02..08'], ['-g02..08'], ['--page-range', '02..08'], ['--page-range=02..08']])
+		{
+			assert.deepEqual(parse(flags).opts.pageRange, [1, 7], flags.join(' '));
+		}
 	});
 });
 
