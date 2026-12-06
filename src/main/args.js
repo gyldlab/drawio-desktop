@@ -244,7 +244,17 @@ export function parseDrawioArgs(argv)
 					if (shortDef.takesValue)
 					{
 						// Attached-value form: -fpng → -f with value "png".
-						applyValue(opts, shortDef, token.slice(j + 1));
+						const attached = token.slice(j + 1);
+						if (attached.length > 0)
+						{
+							applyValue(opts, shortDef, attached);
+						}
+						else if (i + 1 < tokens.length && !tokens[i + 1].startsWith('-'))
+						{
+							// A value-bearing flag at the end of a cluster may
+							// take the next token, just like the unclustered flag.
+							applyValue(opts, shortDef, tokens[++i]);
+						}
 						j = token.length;
 						break;
 					}

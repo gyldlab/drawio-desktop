@@ -717,6 +717,50 @@ describe('combined short flags', () =>
 		assert.equal(opts.format, 'png');
 	});
 
+	test('clustered format with separate value matches separate and attached forms', () =>
+	{
+		const expected = parse(['-x', '-f', 'png', 'input.drawio']);
+		assert.deepEqual(parse(['-xf', 'png', 'input.drawio']), expected);
+		assert.deepEqual(parse(['-xfpng', 'input.drawio']), expected);
+	});
+
+	test('clustered quality consumes its separate value, not an input file', () =>
+	{
+		assert.deepEqual(parse(['-xq', '85', 'input.drawio']),
+			parse(['-x', '-q', '85', 'input.drawio']));
+	});
+
+	test('clustered page range preserves the same zero-based range', () =>
+	{
+		assert.deepEqual(parse(['-xg', '2..4', 'input.drawio']),
+			parse(['-x', '-g', '2..4', 'input.drawio']));
+	});
+
+	test('clustered output consumes a quoted Windows path with spaces as one value', () =>
+	{
+		const output = 'D:/Output diagrams/export.png';
+		assert.deepEqual(parse(['-xo', output, 'input.drawio']),
+			parse(['-x', '-o', output, 'input.drawio']));
+	});
+
+	test('missing clustered value preserves the prior option and next flag', () =>
+	{
+		assert.deepEqual(parse(['-f', 'png', '-xf', '-t', 'input.drawio']),
+			parse(['-f', 'png', '-x', '-f', '-t', 'input.drawio']));
+	});
+
+	test('clustered missing value at end of input matches the unclustered form', () =>
+	{
+		assert.deepEqual(parse(['-f', 'svg', '-xf']),
+			parse(['-f', 'svg', '-x', '-f']));
+	});
+
+	test('clustered value followed by end of options retains the next ordinary input', () =>
+	{
+		assert.deepEqual(parse(['-xf', '--', 'input.drawio']),
+			parse(['-x', '-f', '--', 'input.drawio']));
+	});
+
 	test('-q85 treats 85 as the quality value', () =>
 	{
 		const { opts } = parse(['-q85']);
