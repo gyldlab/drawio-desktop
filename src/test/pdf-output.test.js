@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EventEmitter } from 'node:events';
-import { PDFDocument, PDFName, rgb } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFName, decodePDFRawStream, rgb } from '@cantoo/pdf-lib';
 import { renderPdfOutput, readPdfXml } from '../main/pdf-document.js';
 
 const xml = '<mxfile><diagram name="Page (one)"><mxGraphModel><root>' +
@@ -113,24 +113,25 @@ test('PDF note rectangles stay on their pages at opposite corners', async () =>
 	assert.equal(groups[0][0].get(PDFName.of('Contents')).decodeText(), annots[1].tip);
 	assert.equal(groups[0][2].get(PDFName.of('TU')).decodeText(), annots[2].tip);
 	assert.equal(groups[1][0].get(PDFName.of('Contents')).decodeText(), annots[0].tip);
-	// Annotation layout must not change the original page drawing streams.
+	// Compare with the generated print fixture itself, not another export.
 	const drawingStreams = document => document.getPages().map(page =>
 	{
 		const contents = page.node.Contents();
 		return Array.from({length: contents.size()}, (_, i) =>
-			Buffer.from(document.context.lookup(contents.get(i)).getContents()));
+			Buffer.from(decodePDFRawStream(document.context.lookup(contents.get(i))).decode()));
 	});
-	const baseline = fixture({annots: []});
-	await baseline.run();
-	assert.deepEqual(baseline.errors, []);
-	assert.equal(baseline.successes.length, 1);
-	const originalStreams = drawingStreams(await PDFDocument.load(baseline.successes[0]));
-	// The library may wrap page contents in graphics-state streams when
-	// adding annotations. Each original drawing stream must remain intact.
+	const originalStreams = drawingStreams(await PDFDocument.load(input));
+	assert.deepEqual(originalStreams.map(streams => streams.length), [1, 1]);
+	assert.ok(originalStreams.every(([stream]) => stream.length > 0));
+	assert.notDeepEqual(originalStreams[0], originalStreams[1]);
+	// Allow only the library's paired graphics-state wrapper streams.
 	drawingStreams(output).forEach((streams, i) =>
 	{
-		assert.deepEqual(streams.filter(stream => originalStreams[i].some(original => original.equals(stream))),
-			originalStreams[i]);
+		if (streams[0]?.equals(Buffer.from('q\n')) && streams.at(-1)?.equals(Buffer.from('Q\n')))
+		{
+			streams = streams.slice(1, -1);
+		}
+		assert.deepEqual(streams, originalStreams[i], 'drawing content on page ' + (i + 1));
 	});
 });
 
