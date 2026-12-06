@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { EventEmitter } from 'node:events';
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { renderRasterOutput } from '../main/raster-output.js';
 
@@ -69,12 +70,13 @@ function fixture(options = {})
 			return Buffer.from('jpeg encoder result');
 		}
 	};
-	const browser = {
+	const browser = Object.assign(new EventEmitter(), {
 		destroyed: false,
+		close() { this.destroyed = true; this.emit('closed'); },
 		isDestroyed() { return this.destroyed; },
 		setBounds(bounds) { calls.push(['bounds', {...bounds}]); },
 		async capturePage() { calls.push(['capture']); return image; }
-	};
+	});
 	const settings = {
 		bounds: {width: 20, height: 10},
 		args: {format: 'png'},
@@ -159,7 +161,7 @@ for (const [name, change] of [
 test('already closed window performs no export work', async () =>
 {
 	const f = fixture();
-	f.browser.destroyed = true;
+	f.browser.close();
 	await f.run();
 	assert.deepEqual(f.calls, []);
 	assert.deepEqual(f.successes, []);
@@ -169,7 +171,7 @@ test('already closed window performs no export work', async () =>
 test('closure during the settling interval does not start capture', async () =>
 {
 	const f = fixture();
-	f.browser.setBounds = () => { f.browser.destroyed = true; };
+	f.browser.setBounds = () => { f.browser.close(); };
 	await f.run();
 	assert.deepEqual(f.calls, []);
 	assert.deepEqual(f.successes, []);
@@ -190,7 +192,7 @@ for (const reject of [false, true])
 		});
 		const result = f.run();
 		await captureStarted;
-		f.browser.destroyed = true;
+		f.browser.close();
 		settle();
 		await result;
 		assert.deepEqual(f.calls, [['bounds', {width: 20, height: 10}]]);
@@ -214,4 +216,131 @@ test('a failure to report an error remains observable to the caller', async () =
 	f.browser.capturePage = async () => { throw new Error('capture failed'); };
 	await assert.rejects(f.run(undefined, () => { throw failure; }), error => error === failure);
 	assert.deepEqual(f.successes, []);
+});
+
+
+// Observe retirement on the next event-loop turn, not after the underlying
+// operation eventually settles. The fixtures below always release their own
+// pending operations, including when run against the old implementation.
+const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+
+async function retiredPromptly(result)
+{
+	return Promise.race([result.then(() => true), nextTurn().then(() => false)]);
+}
+
+test('close retires a pending settling timer and clears its handle', async t =>
+{
+	const f = fixture({waitMs: 30000});
+	const realSet = globalThis.setTimeout;
+	const realClear = globalThis.clearTimeout;
+	let started, callback, handle, cleared = false;
+	const timerStarted = new Promise(resolve => { started = resolve; });
+
+	t.mock.method(globalThis, 'setTimeout', (fn, ms, ...args) =>
+	{
+		const id = realSet(fn, ms, ...args);
+		if (ms === f.settings.waitMs)
+		{
+			handle = id;
+			callback = () => fn(...args);
+			started();
+		}
+		return id;
+	});
+	t.mock.method(globalThis, 'clearTimeout', id =>
+	{
+		if (id === handle && handle != null) cleared = true;
+		return realClear(id);
+	});
+
+	const result = f.run();
+	try
+	{
+		await timerStarted;
+		f.browser.close();
+		assert.equal(await retiredPromptly(result), true, 'export still waiting for its settling timer');
+		assert.equal(cleared, true, 'settling timer not cleared');
+		assert.deepEqual(f.calls, [['bounds', {width: 20, height: 10}]]);
+		assert.deepEqual(f.successes, []);
+		assert.deepEqual(f.errors, []);
+		assert.equal(f.browser.listenerCount('closed'), 0);
+	}
+	finally
+	{
+		// Make the baseline failure deterministic without leaving a real timer
+		// active or waiting the entire 30-second fixture delay.
+		if (handle != null && !cleared)
+		{
+			realClear(handle);
+			callback();
+		}
+		await result;
+	}
+});
+
+for (const phase of ['bounds', 'capture'])
+{
+	for (const reject of [false, true])
+	{
+		test('close retires pending ' + phase + ' before its late ' +
+			(reject ? 'rejection' : 'resolution'), async () =>
+		{
+			const f = fixture();
+			let started, settle;
+			const operationStarted = new Promise(resolve => { started = resolve; });
+			const operation = () => new Promise((resolve, rejectOperation) =>
+			{
+				settle = reject ? () => rejectOperation(new Error('ordinary operation ended')) :
+					() => resolve(phase === 'capture' ? f.image : undefined);
+				started();
+			});
+			if (phase === 'bounds') f.browser.setBounds = operation;
+			else f.browser.capturePage = operation;
+
+			const result = f.run();
+			try
+			{
+				await operationStarted;
+				f.browser.close();
+				assert.equal(await retiredPromptly(result), true, 'export still waiting for ' + phase);
+				assert.equal(f.browser.listenerCount('closed'), 0);
+				assert.deepEqual(f.successes, []);
+				assert.deepEqual(f.errors, []);
+			}
+			finally
+			{
+				settle();
+				await result;
+				await nextTurn();
+			}
+
+			assert.deepEqual(f.successes, []);
+			assert.deepEqual(f.errors, []);
+			assert.ok(!f.calls.some(call => ['capture', 'resize', 'png', 'jpeg'].includes(call[0])));
+		});
+	}
+}
+
+test('completion detaches only its own close listener before reporting a result', async () =>
+{
+	for (const fail of [false, true])
+	{
+		const f = fixture();
+		const other = () => {};
+		f.browser.on('closed', other);
+		const failure = new Error('ordinary capture failed');
+		if (fail) f.browser.capturePage = async () => { throw failure; };
+
+		let called = 0;
+		const report = result =>
+		{
+			called++;
+			assert.deepEqual(f.browser.listeners('closed'), [other]);
+			assert.equal(result, fail ? failure : inputPng);
+		};
+		await f.run(fail ? undefined : report, fail ? report : undefined);
+		assert.equal(called, 1);
+		assert.deepEqual(f.browser.listeners('closed'), [other]);
+	}
 });

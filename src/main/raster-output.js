@@ -8,19 +8,40 @@ export async function renderRasterOutput(browser, options, onSuccess, onError)
 
 	if (browser.isDestroyed()) return;
 
+	let closed = false;
+	let timer;
+	let retire;
+	const retirement = new Promise(resolve => { retire = resolve; });
+	const onClosed = () =>
+	{
+		closed = true;
+		retire();
+	};
+	const isRetired = () => closed || browser.isDestroyed();
+
+	// Observe actual window retirement as well as operation settlement. A
+	// pending native operation may still finish later; its result is ignored.
+	browser.once('closed', onClosed);
+
 	let data;
+	let failed = false;
+	let failure;
 
 	try
 	{
-		await browser.setBounds(bounds);
-		await new Promise(resolve => setTimeout(resolve, waitMs));
+		if (isRetired()) return;
 
-		// The CLI timeout can close the export window before or during capture.
-		if (browser.isDestroyed()) return;
+		await Promise.race([browser.setBounds(bounds), retirement]);
+		if (isRetired()) return;
 
-		let img = await browser.capturePage();
+		await Promise.race([
+			new Promise(resolve => { timer = setTimeout(resolve, waitMs); }),
+			retirement
+		]);
+		if (isRetired()) return;
 
-		if (browser.isDestroyed()) return;
+		let img = await Promise.race([browser.capturePage(), retirement]);
+		if (isRetired()) return;
 
 		// Height takes precedence over width, as in the existing export path.
 		let scale = 1;
@@ -55,9 +76,20 @@ export async function renderRasterOutput(browser, options, onSuccess, onError)
 	}
 	catch (error)
 	{
-		if (!browser.isDestroyed()) await onError(error);
-		return;
+		failed = true;
+		failure = error;
+	}
+	finally
+	{
+		clearTimeout(timer);
+		if (!closed) browser.removeListener('closed', onClosed);
+		// Release the completed races on every exit, even without a close.
+		retire();
 	}
 
-	if (!browser.isDestroyed()) await onSuccess(data);
+	if (isRetired()) return;
+
+	// Reporting failures must not trigger a second, contradictory result.
+	if (failed) await onError(failure);
+	else await onSuccess(data);
 }
