@@ -51,10 +51,13 @@ test('Bun aliases preserve Node commands and the complete application test list'
     assert.ok(bunTest, 'the Bun test command is available');
     const nodeFiles = nodeTest[1].trim().split(/\s+/);
     const bunFiles = bunTest[1].trim().split(/\s+/);
-    assert.deepEqual(bunFiles, nodeFiles, 'Bun runs every existing application test file');
-    assert.equal(new Set(bunFiles).size, nodeFiles.length, 'no duplicate test entries');
-    assert.ok(nodeFiles.every(file => fs.existsSync(path.join(root, file))),
-        'every shared test file exists');
+    assert.deepEqual(bunFiles.slice(0, nodeFiles.length), nodeFiles,
+        'Bun retains the existing Node test list and order');
+    const testFiles = fs.readdirSync(path.join(root, 'src/test'))
+        .filter(file => /\.test\.(?:js|cjs)$/.test(file))
+        .map(file => 'src/test/' + file).sort();
+    assert.deepEqual([...bunFiles].sort(), testFiles, 'Bun runs every unit test file');
+    assert.equal(new Set(bunFiles).size, bunFiles.length, 'no duplicate test entries');
 });
 
 test('build workflows share the version selector and check it before installing', () =>
