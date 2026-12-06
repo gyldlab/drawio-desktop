@@ -210,3 +210,63 @@ test('error dialog failure does not emit a second export result', async () =>
 	assert.equal(dialogs, 1);
 	assert.equal(f.browser.listenerCount('closed'), 0);
 });
+
+
+test('printer reporting preserves synchronous reply and dialog order', async () =>
+{
+	const f = fixture();
+	const order = [];
+	const result = f.run(() =>
+	{
+		order.push('reply');
+		queueMicrotask(() => { order.push('close'); f.browser.close(); });
+	}, undefined, () => order.push('dialog'));
+	f.calls[0].callback(false, 'Printer unavailable');
+	await result;
+	assert.deepEqual(order, ['reply', 'dialog', 'close']);
+});
+
+test('closure while asynchronous reporting is pending suppresses the later dialog', async () =>
+{
+	const f = fixture();
+	let started, finish;
+	const reporting = new Promise(resolve => { started = resolve; });
+	const result = f.run(() => new Promise(resolve =>
+	{
+		finish = resolve;
+		started();
+	}));
+	f.calls[0].callback(false, 'Printer unavailable');
+	await reporting;
+	f.browser.close();
+	finish();
+	await result;
+	assert.deepEqual(f.printerErrors, []);
+	assert.deepEqual(f.errors, []);
+});
+
+test('a synchronous completion that closes the transient print window still reports the printer failure', async () =>
+{
+	const f = fixture();
+	const result = f.run(data =>
+	{
+		f.successes.push(data);
+		f.browser.close();
+	});
+	f.calls[0].callback(false, 'Printer unavailable');
+	await result;
+	assert.deepEqual(f.successes, [{}]);
+	assert.deepEqual(f.printerErrors, ['Printer unavailable']);
+	assert.deepEqual(f.errors, []);
+});
+
+test('asynchronous completion rejection remains observable without another notification', async () =>
+{
+	const f = fixture();
+	const error = new Error('ordinary asynchronous receiver failed');
+	const result = f.run(() => Promise.reject(error));
+	f.calls[0].callback(false, 'Printer unavailable');
+	await assert.rejects(result, value => value === error);
+	assert.deepEqual(f.printerErrors, []);
+	assert.deepEqual(f.errors, []);
+});

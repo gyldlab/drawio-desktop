@@ -24,15 +24,25 @@ export function renderPrintOutput(browser, contents, options, onSuccess, onError
 		}
 
 		return result;
-	}, async ({success, errorType}) =>
+	}, ({success, errorType}) =>
 	{
-		// Preserve the existing print-dialog completion convention, even
-		// when the user cancels or the printer reports an ordinary failure.
-		await onSuccess({});
+		// A native printer callback retains the existing empty completion.
+		const reported = onSuccess({});
 
-		if (!success && errorType != 'Print job canceled')
+		if (success || errorType == 'Print job canceled') return reported;
+
+		// The actual reply is synchronous. Keep the notification in that
+		// same turn even if replying closes the transient print window.
+		// If a consumer instead returns a promise, do not open a new
+		// dialog after that asynchronous report has outlived its window.
+		if (reported != null && typeof reported.then == 'function')
 		{
-			await onPrinterError(errorType);
+			return Promise.resolve(reported).then(() =>
+			{
+				if (!browser.isDestroyed()) return onPrinterError(errorType);
+			});
 		}
+
+		return onPrinterError(errorType);
 	}, onError);
 }
