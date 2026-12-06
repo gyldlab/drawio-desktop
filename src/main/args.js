@@ -10,7 +10,13 @@ export function normalizeExportFormat(value)
 
 export function parseBool(val) { return val === 'true'; }
 
-export function argsRange(val) { return val.split('..').map(n => parseInt(n, 10) - 1); }
+function pageNumber(val)
+{
+	// Page numbers must be whole decimal numbers; do not silently truncate a fractional page.
+	return /^[+-]?\d+$/.test(val.trim()) ? parseInt(val, 10) - 1 : NaN;
+}
+
+export function argsRange(val) { return val.split('..').map(pageNumber); }
 
 // Each entry: { short?, long, key, valueLabel?, takesValue?, parse?, default?, desc }
 // parse(rawString) must return null/undefined to signal "use default" (e.g. regex mismatch).
@@ -85,7 +91,7 @@ const OPTION_DEFS = [
 	  desc: 'export all pages (for PDF and HTML formats)' },
 	{ short: '-p', long: '--page-index',       key: 'pageIndex',      takesValue: true,
 	  valueLabel: '<pageIndex>',
-	  parse: i => parseInt(i) - 1,
+	  parse: pageNumber,
 	  desc: 'selects a specific page (1-based); if not specified and the format is an image, the first page is selected' },
 	{ short: '-l', long: '--layers',           key: 'layers',         takesValue: true,
 	  valueLabel: '<comma separated layer indexes>',
