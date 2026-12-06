@@ -383,3 +383,36 @@ test('close between a completed capture step and encoding avoids late processing
 	assert.deepEqual(f.errors, []);
 	assert.equal(f.browser.listenerCount('closed'), 0);
 });
+
+
+for (const [name, bounds, args, expected] of [
+	['fractional height', {width: 3, height: 2}, {w: 7}, {width: 7, height: 5}],
+	['fractional width with height precedence', {width: 3, height: 2}, {w: 99, h: 7}, {width: 11, height: 7}],
+	['one pixel wide panoramic diagram', {width: 1000, height: 2}, {w: 1}, {width: 1, height: 1}],
+	['one pixel tall portrait diagram', {width: 2, height: 1000}, {h: 1}, {width: 1, height: 1}],
+	['unscaled integer bounds', {width: 31, height: 17}, {}, {width: 31, height: 17}]
+])
+{
+	test('pixel geometry: ' + name, async () =>
+	{
+		const f = fixture({bounds, args: {format: 'png', ...args}});
+		await f.run();
+		assert.deepEqual(f.calls.slice(-2), [['resize', expected], ['png']]);
+		assert.deepEqual(f.errors, []);
+		assert.deepEqual(f.successes, [inputPng]);
+	});
+}
+
+for (const format of ['png', 'jpeg'])
+{
+	test('pixel geometry: empty ' + format + ' encoding reports an error, not success', async () =>
+	{
+		const f = fixture({args: {format}});
+		if (format === 'png') f.image.toPNG = () => Buffer.alloc(0);
+		else f.image.toJPEG = () => Buffer.alloc(0);
+		await f.run();
+		assert.deepEqual(f.successes, []);
+		assert.equal(f.errors.length, 1);
+		assert.match(f.errors[0].message, /empty raster image/i);
+	});
+}

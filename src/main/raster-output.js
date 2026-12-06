@@ -27,8 +27,16 @@ export function renderRasterOutput(browser, options, onSuccess, onError)
 				scale = args.w / bounds.width;
 			}
 
-			img = img.resize({width: bounds.width * scale, height: bounds.height * scale});
+			// NativeImage uses whole pixels. A positive scaled dimension must not
+			// round down to zero for a very narrow or very wide diagram.
+			const toPixels = value => value > 0 ? Math.max(1, Math.round(value)) : value;
+			img = img.resize({width: toPixels(bounds.width * scale),
+				height: toPixels(bounds.height * scale)});
 			let data = args.format == 'png' ? img.toPNG() : img.toJPEG(args.jpegQuality || 90);
+			if (data.length === 0)
+			{
+				throw new Error('Empty raster image returned by encoder');
+			}
 
 			if (args.dpi != null && args.format == 'png')
 			{
