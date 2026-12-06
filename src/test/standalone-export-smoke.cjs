@@ -251,6 +251,10 @@ function htmlEvidence(bytes, selected)
 	assert.match(html, /<!DOCTYPE html>/i);
 	const match = html.match(/<div\b[^>]*\bdata-mxgraph="([^"]*)"[^>]*>/);
 	assert.ok(match, 'viewer configuration');
+	const viewerAttributes = attrs(match[0]);
+	assert.ok((viewerAttributes.class || '').split(/\s+/).includes('mxgraph'), 'viewer container class');
+	const scripts = Array.from(html.matchAll(/<script\b([^>]*)>/g), item => attrs(item[1]).src);
+	assert.ok(scripts.includes('https://viewer.diagrams.net/js/viewer-static.min.js'), 'viewer script reference');
 	const config = JSON.parse(entities(match[1]));
 	assert.equal(config.xml, fixture, 'embedded document is byte-identical to generated input');
 	assert.equal(config.nav, true);
@@ -261,10 +265,10 @@ function htmlEvidence(bytes, selected)
 	assert.equal(config.lightbox, selected ? false : undefined);
 	assert.equal(config['dark-mode'], selected ? 'dark' : undefined);
 	assert.equal(config.target, selected ? '_self' : undefined);
-	assert.equal((attrs(match[0]).style || '').includes('max-width:100%'), !selected);
+	assert.equal((viewerAttributes.style || '').includes('max-width:100%'), !selected);
 	return {pages: checkDiagram(config.xml, pages), page: config.page ?? null,
 		toolbar: config.toolbar, lightbox: config.lightbox ?? null, theme: config['dark-mode'] ?? 'auto',
-		target: config.target ?? 'auto', highlight: config.highlight};
+		target: config.target ?? 'auto', highlight: config.highlight, viewerClass: viewerAttributes.class, scripts};
 }
 
 function run()
