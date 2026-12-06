@@ -31,6 +31,27 @@ function hash(bytes)
 	return createHash('sha256').update(bytes).digest('hex');
 }
 
+// Hash the retained executable without reading its entire payload into memory.
+function hashFile(file)
+{
+	const digest = createHash('sha256');
+	const fd = fs.openSync(file, 'r');
+	const chunk = Buffer.alloc(1024 * 1024);
+	try
+	{
+		let n;
+		while ((n = fs.readSync(fd, chunk, 0, chunk.length, null)) > 0)
+		{
+			digest.update(chunk.subarray(0, n));
+		}
+		return digest.digest('hex');
+	}
+	finally
+	{
+		fs.closeSync(fd);
+	}
+}
+
 function git(root, ...args)
 {
 	const r = spawnSync('git', ['-C', root, ...args], {encoding: 'utf8', timeout: 15000, windowsHide: true});
@@ -231,6 +252,7 @@ function htmlEvidence(bytes, selected)
 	const match = html.match(/<div\b[^>]*\bdata-mxgraph="([^"]*)"[^>]*>/);
 	assert.ok(match, 'viewer configuration');
 	const config = JSON.parse(entities(match[1]));
+	assert.equal(config.xml, fixture, 'embedded document is byte-identical to generated input');
 	assert.equal(config.nav, true);
 	assert.equal(config.resize, true);
 	assert.equal(config.highlight, selected ? '#123456' : '#0000ff');
@@ -258,7 +280,12 @@ function run()
 	const out = fs.mkdtempSync(path.join(outputRoot, 'drawio-export-'));
 	const receiptPath = path.join(out, 'receipt.json');
 	const receipt = {scope: 'ordinary standalone export; no product qualification', platform: process.platform,
-		node: process.version, electron, appRoot: root, outputRoot: out, timeoutMs, cases: [], passed: false};
+		node: process.version, electron, electronSHA256: hashFile(electron), runnerSHA256: hashFile(__filename),
+		appRoot: root, outputRoot: out, timeoutMs, cases: [], passed: false,
+		limitations: ['Standalone application only; not a signed candidate or KELD qualification.',
+			'JPEG evidence is dimensions and quantization, not decoded artwork.',
+			'HTML evidence is generated content, not external viewer execution.',
+			'Timeout bounds the direct child; descendant cleanup is not independently verified.']};
 	const save = () => fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n');
 	console.log(receiptPath);
 	save();
@@ -355,6 +382,8 @@ function run()
 		assert.equal(hash(fs.readFileSync(input)), receipt.inputSHA256, 'fixture unchanged');
 		receipt.sourceAfter = identity(root);
 		assert.deepEqual(receipt.sourceAfter, receipt.source, 'source identities unchanged');
+		assert.equal(hashFile(electron), receipt.electronSHA256, 'Electron executable unchanged');
+		assert.equal(hashFile(__filename), receipt.runnerSHA256, 'runner unchanged');
 		assert.equal(receipt.cases.length, 6);
 		assert.ok(receipt.cases.every(row => row.passed));
 		receipt.passed = true;
