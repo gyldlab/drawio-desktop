@@ -16,22 +16,25 @@ export function renderRasterOutput(browser, options, onSuccess, onError)
 		return step(() =>
 		{
 			// Height takes precedence over width, as in the existing export path.
-			let scale = 1;
+			let width = bounds.width;
+			let height = bounds.height;
 
+			// Multiply before dividing so exact half-pixel results round correctly.
 			if (args.h)
 			{
-				scale = args.h / bounds.height;
+				width = width * args.h / height;
+				height = Number(args.h);
 			}
 			else if (args.w)
 			{
-				scale = args.w / bounds.width;
+				height = height * args.w / width;
+				width = Number(args.w);
 			}
 
 			// NativeImage uses whole pixels. A positive scaled dimension must not
 			// round down to zero for a very narrow or very wide diagram.
 			const toPixels = value => value > 0 ? Math.max(1, Math.round(value)) : value;
-			img = img.resize({width: toPixels(bounds.width * scale),
-				height: toPixels(bounds.height * scale)});
+			img = img.resize({width: toPixels(width), height: toPixels(height)});
 			// Zero is a valid JPEG quality; use the default only for other falsy values.
 			const jpegQuality = args.jpegQuality === 0 ? 0 : (args.jpegQuality || 90);
 			let data = args.format == 'png' ? img.toPNG() : img.toJPEG(jpegQuality);

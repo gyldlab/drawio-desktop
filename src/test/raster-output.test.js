@@ -406,6 +406,8 @@ test('close between a completed capture step and encoding avoids late processing
 for (const [name, bounds, args, expected] of [
 	['fractional height', {width: 3, height: 2}, {w: 7}, {width: 7, height: 5}],
 	['fractional width with height precedence', {width: 3, height: 2}, {w: 99, h: 7}, {width: 11, height: 7}],
+	['exact half-pixel height', {width: 20, height: 25}, {w: 102}, {width: 102, height: 128}],
+	['exact half-pixel width with height precedence', {width: 25, height: 20}, {w: 99, h: 102}, {width: 128, height: 102}],
 	['one pixel wide panoramic diagram', {width: 1000, height: 2}, {w: 1}, {width: 1, height: 1}],
 	['one pixel tall portrait diagram', {width: 2, height: 1000}, {h: 1}, {width: 1, height: 1}],
 	['unscaled integer bounds', {width: 31, height: 17}, {}, {width: 31, height: 17}]
