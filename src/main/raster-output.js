@@ -12,37 +12,41 @@ export function renderRasterOutput(browser, options, onSuccess, onError)
 		await delay(waitMs);
 		let img = await step(() => browser.capturePage());
 
-		// Height takes precedence over width, as in the existing export path.
-		let scale = 1;
-
-		if (args.h)
+		// Re-check retirement before starting synchronous encoding.
+		return step(() =>
 		{
-			scale = args.h / bounds.height;
-		}
-		else if (args.w)
-		{
-			scale = args.w / bounds.width;
-		}
+			// Height takes precedence over width, as in the existing export path.
+			let scale = 1;
 
-		img = img.resize({width: bounds.width * scale, height: bounds.height * scale});
-		let data = args.format == 'png' ? img.toPNG() : img.toJPEG(args.jpegQuality || 90);
+			if (args.h)
+			{
+				scale = args.h / bounds.height;
+			}
+			else if (args.w)
+			{
+				scale = args.w / bounds.width;
+			}
 
-		if (args.dpi != null && args.format == 'png')
-		{
-			data = writePngWithText(data, 'dpi', args.dpi, false, false, log);
-		}
+			img = img.resize({width: bounds.width * scale, height: bounds.height * scale});
+			let data = args.format == 'png' ? img.toPNG() : img.toJPEG(args.jpegQuality || 90);
 
-		const embedSource = resolvedXml != null ? resolvedXml : args.xml;
+			if (args.dpi != null && args.format == 'png')
+			{
+				data = writePngWithText(data, 'dpi', args.dpi, false, false, log);
+			}
 
-		if (args.embedXml == '1' && args.format == 'png' && embedSource != null)
-		{
-			data = writePngWithText(data, 'mxGraphModel', embedSource, true, base64encoded, log);
-		}
-		else if (base64encoded)
-		{
-			data = data.toString('base64');
-		}
+			const embedSource = resolvedXml != null ? resolvedXml : args.xml;
 
-		return data;
+			if (args.embedXml == '1' && args.format == 'png' && embedSource != null)
+			{
+				data = writePngWithText(data, 'mxGraphModel', embedSource, true, base64encoded, log);
+			}
+			else if (base64encoded)
+			{
+				data = data.toString('base64');
+			}
+
+			return data;
+		});
 	}, onSuccess, onError);
 }

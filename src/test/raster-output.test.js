@@ -344,3 +344,42 @@ test('completion detaches only its own close listener before reporting a result'
 		assert.deepEqual(f.browser.listeners('closed'), [other]);
 	}
 });
+
+
+test('close between a completed capture step and encoding avoids late processing', async () =>
+{
+	const f = fixture();
+	let captured = false;
+	let closeQueued = false;
+	let encodedAfterClose = false;
+	const resize = f.image.resize;
+	f.image.resize = function(bounds)
+	{
+		encodedAfterClose = f.browser.destroyed;
+		return resize.call(this, bounds);
+	};
+	f.browser.capturePage = async () =>
+	{
+		captured = true;
+		return f.image;
+	};
+	f.browser.isDestroyed = function()
+	{
+		// Arrange closure in the microtask immediately after the live-window
+		// check on the completed capture. This is an ordinary event-ordering
+		// fixture; it does not claim that a native capture uses this timing.
+		if (captured && !closeQueued)
+		{
+			closeQueued = true;
+			queueMicrotask(() => this.close());
+		}
+		return this.destroyed;
+	};
+	await f.run();
+	assert.equal(closeQueued, true);
+	assert.equal(f.browser.destroyed, true);
+	assert.equal(encodedAfterClose, false, 'encoding began after the window closed');
+	assert.deepEqual(f.successes, []);
+	assert.deepEqual(f.errors, []);
+	assert.equal(f.browser.listenerCount('closed'), 0);
+});
