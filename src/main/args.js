@@ -1,5 +1,13 @@
 export const validFormatRegExp = /^(pdf|svg|png|jpeg|jpg|xml|html)$/;
 
+// Both explicit format options and filename suffixes use canonical export names.
+export function normalizeExportFormat(value)
+{
+	if (typeof value !== 'string') return null;
+	const format = value.toLowerCase();
+	return validFormatRegExp.test(format) ? format : null;
+}
+
 export function parseBool(val) { return val === 'true'; }
 
 export function argsRange(val) { return val.split('..').map(n => parseInt(n, 10) - 1); }
@@ -24,7 +32,7 @@ const OPTION_DEFS = [
 	  desc: 'specify the output file/folder. If omitted, the input file name is used for output with the specified format as extension' },
 	{ short: '-f', long: '--format',           key: 'format',         takesValue: true,
 	  valueLabel: '<format>',
-	  parse: v => validFormatRegExp.test(v) ? v : null,               default: 'pdf',
+	  parse: normalizeExportFormat,                                  default: 'pdf',
 	  desc: 'if output file name extension is specified, this option is ignored (file type is determined from output extension, possible export formats are pdf, png, jpg, svg, xml, and html)' },
 	{              long: '--layout',            key: 'layout',         takesValue: true,
 	  valueLabel: '<name|json>',

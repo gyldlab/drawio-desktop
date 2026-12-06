@@ -7,7 +7,7 @@ import {Menu as menu, shell, dialog, session, screen, ClipboardItem,
 import crc from 'crc';
 import zlib from 'zlib';
 import log from'electron-log';
-import { parseDrawioArgs, formatHelp, validFormatRegExp as validFormatRegExpImport } from './args.js';
+import { parseDrawioArgs, formatHelp, normalizeExportFormat } from './args.js';
 import { parseLastWinSize, placeWindowOnDisplays } from './window-bounds.js';
 import { getUpdateChannel } from './update-channel.js';
 import { listExportFiles, lexists, openExportFile } from './export-files.js';
@@ -1061,7 +1061,6 @@ app.whenReady().then(() =>
         argv.unshift(null)
     }
 
-	var validFormatRegExp = validFormatRegExpImport;
 	var { opts: options, args: parsedArgs } = parseDrawioArgs(argv);
 
 	if (options.zoom != null)
@@ -1126,12 +1125,7 @@ app.whenReady().then(() =>
 	    		{
 	    			outType = {isFile: true};
 	    			
-	    			format = path.extname(options.output).substr(1);
-					
-					if (!validFormatRegExp.test(format))
-					{
-						format = null;
-					}
+					format = normalizeExportFormat(path.extname(options.output).slice(1));
 	    		}
 			}
 	    	

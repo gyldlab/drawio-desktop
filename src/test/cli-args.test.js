@@ -2,7 +2,27 @@
 // Run with: npm test
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDrawioArgs, parseBool, argsRange } from '../main/args.js';
+import { parseDrawioArgs, parseBool, argsRange, normalizeExportFormat } from '../main/args.js';
+
+describe('normalizeExportFormat', () =>
+{
+	test('canonicalizes supported filename suffixes without expanding the format list', () =>
+	{
+		for (const format of ['pdf', 'svg', 'png', 'jpeg', 'jpg', 'xml', 'html'])
+		{
+			assert.equal(normalizeExportFormat(format.toUpperCase()), format);
+			assert.equal(normalizeExportFormat(format[0].toUpperCase() + format.slice(1)), format);
+		}
+	});
+
+	test('returns null for empty and unsupported formats, preserving caller fallback', () =>
+	{
+		for (const value of ['', 'tiff', ' PNG ', 'png.exe', null, undefined])
+		{
+			assert.equal(normalizeExportFormat(value), null);
+		}
+	});
+});
 
 function parse(args)
 {
@@ -203,6 +223,22 @@ describe('boolean flags', () =>
 
 describe('--format / -f', () =>
 {
+	test('mixed-case format options normalize every supported format', () =>
+	{
+		for (const format of ['pdf', 'svg', 'png', 'jpeg', 'jpg', 'xml', 'html'])
+		{
+			assert.equal(parse(['--format', format.toUpperCase()]).opts.format, format);
+			assert.equal(parse(['--format=' + format.toUpperCase()]).opts.format, format);
+			assert.equal(parse(['-xf', format.toUpperCase(), 'input.drawio']).opts.format, format);
+		}
+	});
+
+	test('mixed-case invalid formats keep the established default', () =>
+	{
+		assert.equal(parse(['--format', 'TIFF']).opts.format, 'pdf');
+		assert.equal(parse(['--format', ' PNG ']).opts.format, 'pdf');
+	});
+
 	const validFormats = ['pdf', 'svg', 'png', 'jpeg', 'jpg', 'xml', 'html'];
 
 	for (const fmt of validFormats)
