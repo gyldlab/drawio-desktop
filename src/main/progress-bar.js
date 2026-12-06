@@ -1,4 +1,3 @@
-import { BrowserWindow } from 'electron';
 import { EventEmitter } from 'events';
 
 export default class ProgressBar extends EventEmitter
@@ -14,7 +13,7 @@ export default class ProgressBar extends EventEmitter
 	 *   .isCompleted()  — true once value reaches 100
 	 *   events: 'ready', 'completed', 'aborted', 'progress'
 	 */
-	constructor(options = {})
+	constructor(options, BrowserWindow)
 	{
 		super();
 
@@ -28,10 +27,10 @@ export default class ProgressBar extends EventEmitter
 		this._pending   = []; // _exec() calls deferred until did-finish-load
 		this._window    = null;
 
-		this._createWindow();
+		this._createWindow(BrowserWindow);
 	}
 
-	_createWindow()
+	_createWindow(BrowserWindow)
 	{
 		this._window = new BrowserWindow({
 			width: 450,
@@ -52,28 +51,33 @@ export default class ProgressBar extends EventEmitter
 			},
 		});
 
-		this._window.setMenu(null);
+		const window = this._window;
+		window.setMenu(null);
 
-		this._window.once('ready-to-show', () =>
+		window.once('ready-to-show', () =>
 		{
-			if (this._window) this._window.show();
+			if (this._window === window && !window.isDestroyed()) window.show();
 		});
 
-		this._window.on('closed', () =>
-		{
-			if (!this._completed) this.emit('aborted', this._value);
-			this._window = null;
-		});
+		window.on('closed', () => this._finishWindow(window));
 
-		this._window.webContents.on('did-finish-load', () =>
+		window.webContents.on('did-finish-load', () =>
 		{
+			if (this._window !== window || window.isDestroyed()) return;
 			this._ready = true;
-			for (const js of this._pending) this._run(js);
+			const pending = this._pending;
 			this._pending = [];
-			this.emit('ready');
+			for (const js of pending) this._run(js);
+			if (this._window === window && !window.isDestroyed()) this.emit('ready');
 		});
 
-		this._window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(this._html()));
+		window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(this._html())).catch(error =>
+		{
+			// The progress window may be closed while its page is still loading.
+			if (this._window !== window) return;
+			console.error('Unable to load progress window:', error);
+			this.close();
+		});
 	}
 
 	_html()
@@ -112,6 +116,7 @@ ${det ? '@keyframes indeterminate{0%{transform:translateX(-200%)}100%{transform:
 
 	_exec(js)
 	{
+		if (!this._window || this._window.isDestroyed()) return;
 		if (this._ready) this._run(js);
 		else this._pending.push(js);
 	}
@@ -122,6 +127,7 @@ ${det ? '@keyframes indeterminate{0%{transform:translateX(-200%)}100%{transform:
 
 	set detail(v)
 	{
+		if (!this._window || this._window.isDestroyed()) return;
 		this._detail = v;
 		this._exec(`document.getElementById('detail').textContent=${JSON.stringify(v)}`);
 	}
@@ -130,6 +136,7 @@ ${det ? '@keyframes indeterminate{0%{transform:translateX(-200%)}100%{transform:
 
 	set value(v)
 	{
+		if (!this._window || this._window.isDestroyed()) return;
 		this._value = v;
 		this._exec(`document.getElementById('bar').style.width=${JSON.stringify(v + '%')}`);
 
@@ -144,13 +151,21 @@ ${det ? '@keyframes indeterminate{0%{transform:translateX(-200%)}100%{transform:
 		}
 	}
 
+	_finishWindow(window)
+	{
+		if (this._window !== window) return;
+		this._window = null;
+		this._ready = false;
+		this._pending = [];
+		if (!this._completed) this.emit('aborted', this._value);
+	}
+
 	close()
 	{
-		if (this._window && !this._window.isDestroyed())
-		{
-			this._window.destroy();
-		}
-		this._window = null;
+		const window = this._window;
+		if (!window) return;
+		if (!window.isDestroyed()) window.destroy();
+		this._finishWindow(window);
 	}
 
 	isCompleted() { return this._completed; }

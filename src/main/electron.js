@@ -2292,7 +2292,7 @@ autoUpdater.on('download-progress', safeUpdaterListener('download-progress', (d)
 			text: 'Downloading draw.io update...',
 			detail: `${percent}% ...`,
 			initialValue: percent
-		});
+		}, BrowserWindow);
 
 		updateProgressBar = progressBar;
 
@@ -2308,11 +2308,10 @@ autoUpdater.on('download-progress', safeUpdaterListener('download-progress', (d)
 				})
 				.on('progress', function(value) {
 					progressBar.detail = `${value}% ...`;
-				})
-				.on('ready', function() {
-					//InitialValue doesn't set the UI! so this is needed to render it correctly
-					progressBar.value = percent;
 				});
+		// Initialize after attaching listeners, not after page load: a later
+		// progress notification must not be overwritten by the first percentage.
+		progressBar.value = progressBar.value;
 	}
 	else
 	{
@@ -2378,7 +2377,7 @@ autoUpdater.on('update-available', safeUpdaterListener('update-available', (info
 			updateProgressBar = new ProgressBar({
 				title: 'draw.io Update',
 				text: 'Downloading draw.io update...'
-			});
+			}, BrowserWindow);
 
 			safeUpdaterCall('downloadUpdate (manual)', () => autoUpdater.downloadUpdate())
 		}
