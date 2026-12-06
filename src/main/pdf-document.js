@@ -32,7 +32,10 @@ function addDiagramAnnotations(pdfDoc, annots, log)
 			const pageW = page.getWidth();
 			const sx = pageW / t.pw;
 			const sy = pageH / t.ph;
-			const text = PDFHexString.fromText(t.tip.substring(0, 4096));
+			// Keep the existing text limit without splitting a surrogate pair.
+			const maxTipLength = 4096;
+			const end = t.tip.codePointAt(maxTipLength - 1) > 0xffff ? maxTipLength - 1 : maxTipLength;
+			const text = PDFHexString.fromText(t.tip.substring(0, end));
 
 			if (t.type == 'note')
 			{

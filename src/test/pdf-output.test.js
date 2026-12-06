@@ -158,6 +158,29 @@ test('PDF notes fit a compact diagram page', async () =>
 	assert.deepEqual(rects, [[2, 0, 12, 10], [0, 0, 12, 10]]);
 });
 
+test('PDF annotations preserve complete Unicode characters at the text length limit', async () =>
+{
+	const prefix = 'A'.repeat(4095);
+	const fitting = 'B'.repeat(4094) + '😀';
+	const f = fixture({annots: [
+		{...annotations[0], tip: prefix + '😀'},
+		{...annotations[1], tip: fitting + 'C'},
+		{...annotations[1], tip: 'D'.repeat(4097)}
+	]});
+	await f.run();
+	assert.deepEqual(f.errors, []);
+	assert.equal(f.successes.length, 1);
+	const output = await PDFDocument.load(f.successes[0]);
+	const text = (page, index, key) =>
+	{
+		const ref = output.getPage(page).node.Annots().get(index);
+		return output.context.lookup(ref).get(PDFName.of(key)).decodeText();
+	};
+	assert.equal(text(0, 0, 'Contents'), prefix);
+	assert.equal(text(1, 0, 'TU'), fitting);
+	assert.equal(text(1, 1, 'TU'), 'D'.repeat(4096));
+});
+
 test('PDF output without diagram embedding or annotations keeps the pages', async () =>
 {
 	const f = fixture({xml: null, annots: []});
