@@ -5,6 +5,7 @@ import url from 'url';
 import {Menu as menu, shell, dialog, session, screen, ClipboardItem, 
 		clipboard, nativeImage, nativeTheme, ipcMain, app, BrowserWindow} from 'electron';
 import { renderRasterOutput } from './raster-output.js';
+import { imageCopyPayload } from './image-copy-payload.js';
 import zlib from 'zlib';
 import log from'electron-log';
 import { parseDrawioArgs, formatHelp, normalizeExportFormat } from './args.js';
@@ -3749,12 +3750,8 @@ function clipboardAction(method, data)
 	}
 	else if (method == 'writeImage')
 	{
-		return clipboard.write([new ClipboardItem({
-			'image/png': new Blob([nativeImage.createFromDataURL(data.dataUrl).toPNG()],
-				{type: 'image/png'}),
-			'text/html': '<img src="' + data.dataUrl + '" width="' + data.w +
-				'" height="' + data.h + '">'
-		})]);
+		return clipboard.write([new ClipboardItem(imageCopyPayload(data,
+			nativeImage.createFromDataURL(data.dataUrl).toPNG()))]);
 	}
 }
 
